@@ -1,0 +1,51 @@
+# Bitácora de Desarrollo y Auditoría — AgyPulse
+
+> **Regla de Inmutabilidad (Constitución `v1.0.0` §VIII.4):** Este archivo es estrictamente histórico e inmutable frente a borrados o reescrituras. Al cierre de **cada** spec o hito de gobernanza, el Orquestador inserta exactamente una minuta concisa inmediatamente debajo de este bloque introductorio (orden cronológico inverso: lo más reciente arriba). El estado actual del proyecto vive únicamente en `docs/project_docs/ROADMAP.md`.
+
+---
+
+## 2026-12-14 · `GOB-20261214-06` — Cierre `Spec 005`, Auditoría Independiente (`AUD-01..09`) y Entrega `v1.0.0`
+
+- **Agente / Pool / Modelo:** `Local AGY (Pool B)` · `Gemini 4 Neon (High)` + Auditoría Independiente Read-Only (`Pool B Aislado`, `GOB-20261214-06` / `R2`, dado que `Pool A Codex` y `Pool C Claude 3p-weekly` estaban al `0 %`).
+- **Alcance Ejecutado:** Creación de `scripts/publish.ps1`, `scripts/install-autostart.ps1` y `scripts/uninstall.ps1`; publicación de `publish/win-x64/AgyPulse.exe`; verificación runtime de huella (`WorkingSet = 48.64 MB`, `PrivateMem = 12.03 MB`, `Handles = 342`), IPC `status --json` y `shutdown` limpio (`0` huérfanos). Remediación integral de los 9 hallazgos (`AUD-01`..`AUD-09`): fail-closed post-pulso, no-op en `queryOnly` refresh, timeout IPC `150s` + guarda `Mutex` contra pulso duplicado, escape CRT PowerShell 5.1 `'{\"useG1Credits\":false}'`, `userSettings` no-objeto y ámbito `Machine`, protección `async void`/`IsDisposed`, robustez de scripts de instalación y cota exacta `64 KB` en `ReadBoundedLineAsync`.
+- **Evidencia Verificada:** `dotnet build -c Release` (`0` warnings/errors); `dotnet test -c Release` (`27/27` PASS, `0` failed, `0` skipped, `0` tokens reales); `speckit-stabilize` `7/7` PASS.
+- **Pendiente / Próximo Paso:** Listo para orden explícita del usuario de `git commit` inicial y/o ejecución de `.\scripts\install-autostart.ps1 -StartNow` para instalar y activar `AgyPulse` en el inicio de Windows.
+
+## 2026-12-14 · `GOB-20261214-05` — Cierre `Spec 004` (`004-workstation-utilities-and-pool-launcher`)
+
+- **Agente / Pool / Modelo:** `Local AGY (Pool B)` · `Gemini 4 Neon (High)`.
+- **Alcance Ejecutado:** Implementación de `MultiPoolCommandBuilder`, `SpecKitWorkspaceScanner` y las pestañas Tab 3 (*Despachador 3-Pools* con fallback automático ante cuota `0 %` de Pool C y comandos PowerShell 5.1 con `--settings useG1Credits=false`) y Tab 4 (*Higiene `agy conversations` & Workspaces Spec Kit*) integradas en `ControlCenterForm`.
+- **Evidencia Verificada:** `dotnet build -c Release` (`0` warnings/errors); `dotnet test -c Release` (`23/23` PASS incluyendo prueba STA de las 4 pestañas).
+- **Pendiente / Próximo Paso:** Activar `Spec 005` (`specs/005-packaging-soak-and-release-hardening`).
+
+## 2026-12-14 · `GOB-20261214-04` — Cierre `Spec 003` (`003-tray-hud-and-control-center-ui`)
+
+- **Agente / Pool / Modelo:** `Local AGY (Pool B)` · `Gemini 4 Neon (High)`.
+- **Alcance Ejecutado:** Implementación de `DynamicTrayIconFactory` (liberación explícita `DestroyIcon`), `TrayHudController` (tooltip `<= 63` chars, menú contextual y guarda `FullScreenDetector`), `DarkTheme` (barra DWM oscura Windows 11) y `ControlCenterForm` bajo demanda con Tab 1 (*Cuotas Dual-Pool & Radar Sprint*) y Tab 2 (*Escudo Triple Candado, Configuración y Ledger JSONL*), más protección de `AttachConsole` cuando `stdout` está redirigido.
+- **Evidencia Verificada:** `dotnet build -c Release` (`0` warnings/errors); `dotnet test -c Release` (`19/19` PASS incluyendo fixture STA WinForms).
+- **Pendiente / Próximo Paso:** Activar `Spec 004` (`specs/004-workstation-utilities-and-pool-launcher`).
+
+## 2026-12-14 · `GOB-20261214-03` — Cierre `Spec 002` (`002-resident-daemon-ipc-and-autostart`)
+
+- **Agente / Pool / Modelo:** `Local AGY (Pool B)` · `Gemini 4 Neon (High)`.
+- **Alcance Ejecutado:** Creación de `src/AgyPulse.App` (`WinExe`, `.NET 8`, `PerMonitorV2`), `ResidentIpcServer`/`ResidentIpcClient` (`PipeOptions.CurrentUserOnly`, límite `64 KB`), `RegistryRunAutostartManager` (`HKCU Run` reversible), `FullScreenDetector` (`SHQueryUserNotificationState`), `PulseSchedulerHost` (`PowerModes.Resume`) y subcomandos CLI (`status`, `pulse-now`, `pause`, `resume`, `autostart`, `shutdown`). Remediado deadlock de `FlushAsync` en Named Pipe ante payloads `> 64 KB`.
+- **Evidencia Verificada:** `dotnet build -c Release` (`0` warnings/errors); `dotnet test -c Release` (`16/16` PASS); smoke runtime real `--resident` -> `status` -> `shutdown` con `0` procesos huérfanos y `0` tokens consumidos.
+- **Pendiente / Próximo Paso:** Activar `Spec 003` (`specs/003-tray-hud-and-control-center-ui`).
+
+## 2026-12-14 · `GOB-20261214-02` — Cierre `Spec 001` (`001-core-pulse-engine-and-billing-guard`)
+
+- **Agente / Pool / Modelo:** `Local AGY (Pool B)` · `Gemini 4 Neon (High)`.
+- **Alcance Ejecutado:** Creación de `AgyPulse.sln`, `src/AgyPulse.Core` (`Cli`, `Quota`, `Billing`, `Storage`, `Pulse`) y `tests/AgyPulse.Tests`. Implementación completa del Triple Candado Fail-Closed contra créditos pagos (`useAiCredits`, `useG1Credits`, variables de API Key y `--settings "{\"useG1Credits\":false}"`), parser de `agy usage --json`, `SprintWindowAdvisor`, `PulseEngine` con no-op en ventana activa, piso semanal `15 %`, disyuntor `> 0.5 %`, limpieza automática `agy conversations clean -y <id>` con cola acotada de huérfanos y ledger JSONL rotado (`1 MB × 5`).
+- **Evidencia Verificada:** `dotnet build AgyPulse.sln -c Release` (`0` warnings, `0` errors); `dotnet test AgyPulse.sln -c Release --no-build` (`13/13` PASS, `0` failed, `0` skipped, `0` tokens reales); `speckit-stabilize` `7/7` PASS.
+- **Pendiente / Próximo Paso:** Activar `Spec 002` (`specs/002-resident-daemon-ipc-and-autostart`) en `.specify/feature.json`.
+
+## 2026-12-14 · `GOB-20261214-01` — Bootstrap Arquitectónico, Spec Kit `v0.8.15` y Constitución `v1.0.0`
+
+- **Agente / Pool / Modelo:** `Local AGY (Pool B)` · `Gemini 4 Carbon (High)` *(sesión fundacional de arquitectura y metodología previa al relevo de orquestación en `Gemini 4 Neon High`)*.
+- **Alcance Ejecutado:**
+  1. Relevamiento empírico en la estación local de los contratos oficiales de `agy.exe`: verificación de `agy usage --json` (`0` tokens, buckets `gemini-5h`, `gemini-weekly`, `3p-5h`, `3p-weekly` con `remaining_fraction` y `reset_time` UTC), flags de créditos pagos en IDE (`~/.gemini/config/config.json` -> `userSettings.useAiCredits`) y CLI (`~/.gemini/antigravity-cli/settings.json` -> `useG1Credits`), bloqueo en sesión `--settings "{\"useG1Credits\":false}"` e higiene `agy conversations clean -y <id>`.
+  2. Inicialización del repositorio `F:\08 - Desarrollo\AgyPulse` con `specify init` (`specify-cli v0.8.15`, integración `agy`, scripts PowerShell `ps`, numeración secuencial) y desactivación de auto-commits automáticos en `.specify/extensions.yml`.
+  3. Redacción de `.specify/memory/constitution.md` (`v1.0.0`) fusionando el Triple Candado Fail-Closed de cero créditos pagos, el motor de pulso mínimo (`<= 0.5 %` techo duro con `gemini-4-hydrogen-low`, piso semanal `15 %`, no-op en ventana activa), la disciplina de residente Windows sin UAC de `ResourceOptimizer` y la doctrina multi-agente 3-Pools + claridad de flujo (`Mode L`/`Mode T`) de `OneITB23` (`v2.2.0`).
+  4. Creación de la documentación canónica (`scope-and-requirements.md`, `architecture-and-design.md`, `ROADMAP.md` con `Specs 001..005`, `MULTI_AGENT_FRAMEWORK.md`, `RUNBOOK_DEV.md`, `DOCUMENTATION_STATUS.md`, `AGENTS.md`, `GUIA_SPECKIT.md`, `PROMPT_CONTINUIDAD_AGY_CODEX.md`) e instalación de skills especializadas adaptadas en `.agents/skills/` (`agent-orchestrator`, `agent-auditor-architect`, `agent-hardening-tester`, `agent-debugger`, `agent-ui-ux`, `speckit-qa`, `speckit-stabilize`, `speckit-code-audit`, `speckit-doc-audit`).
+- **Evidencia Verificada:** `specify init` exit `0`; `agy usage --json` verificado (`Gemini 5h: 97%`, `Gemini Weekly: 99%`, `3P Weekly: 0%`, `useAiCredits: False`); puntero `.specify/feature.json` posicionado en `specs/001-core-pulse-engine-and-billing-guard`.
+- **Pendiente / Próximo Paso:** Relevo en este mismo chat a **`Gemini 4 Neon (High)`** (`Local AGY · Orquestador Maestro`) para iniciar `Spec 001` (`$speckit-specify` -> `$speckit-plan` -> `$speckit-tasks` -> `$speckit-qa` -> `$speckit-implement` -> `$speckit-stabilize`). Sin commits ejecutados (autoridad exclusiva del usuario).

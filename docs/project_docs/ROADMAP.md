@@ -1,0 +1,60 @@
+# Roadmap Oficial — AgyPulse
+
+**Única fuente canónica de avance, prioridades y compuertas de cierre.**
+**Última actualización:** `2026-12-14` (`GOB-20261214-01`)
+
+Leyenda de estados (Constitución `v1.0.0` §V):
+- `[x] [V]` Verificado en runtime / entorno real sobre el corte identificado.
+- `[x] [I]` Implementado con compilación Release y pruebas automatizadas aisladas.
+- `[ ] [P]` Pendiente (planificado en orden secuencial bajo Single-Spec §VI).
+- `[ ] [B]` Bloqueado por dependencia externa explícita.
+
+---
+
+## Resumen Ejecutivo de Progreso
+
+| Fase / Spec | Nombre | Estado | Riesgo | Entregable Principal |
+| :--- | :--- | :---: | :---: | :--- |
+| **Base 000** | Bootstrap Arquitectónico, Spec Kit y Gobernanza 3-Pools | `[x] [V]` | `LOW` | Repositorio, Spec Kit `0.8.15`, Constitución `v1.0.0`, Marco 3-Pools y skills CLI |
+| **Spec 001** | `001-core-pulse-engine-and-billing-guard` | `[x] [V]` | `HIGH` | `AgyPulse.sln`, `AgyPulse.Core`, Triple Candado Cero Créditos Pagos, máquina de estados `<= 0.5 %`, limpieza de conversaciones y suite xUnit hermética (`13/13`) |
+| **Spec 002** | `002-resident-daemon-ipc-and-autostart` | `[x] [V]` | `HIGH` | Residente de sesión (`--resident`), `Mutex` + Named Pipe IPC (`CurrentUserOnly`), `PowerModes.Resume`, subcomandos CLI y autostart reversible `HKCU Run` (`16/16`) |
+| **Spec 003** | `003-tray-hud-and-control-center-ui` | `[x] [V]` | `MEDIUM` | Ícono dinámico en System Tray, detector de pantalla completa y ventana modo oscuro con Cuotas Dual-Pool, Radar de Sprint y Panel de Escudo/Ledger (`19/19`) |
+| **Spec 004** | `004-workstation-utilities-and-pool-launcher` | `[x] [V]` | `MEDIUM` | Pestañas de utilidades: Despachador CLI Multi-Agente 3-Pools, Gestor `agy conversations` (`list`/`compact`/`clean`) y Monitor de Workspaces Spec Kit (`23/23`) |
+| **Spec 005** | `005-packaging-soak-and-release-hardening` | `[x] [V]` | `HIGH` | Publicación portable `win-x64` (`AgyPulse.exe`), scripts `install-autostart`/`uninstall`, huella medida (`48.6 MB` RAM), auditoría independiente `AUD-01..09` remediada y `27/27` xUnit PASS |
+
+**Avance global del portafolio inicial:** `6 / 6` hitos cerrados (`100.0 %`).
+**Puntero activo en `.specify/feature.json`:** `specs/005-packaging-soak-and-release-hardening` *(cerrada y estabilizada `7/7 PASS`; lista para commit e instalación con autorización del usuario)*.
+
+---
+
+## Detalle de Hitos y Criterios de Cierre
+
+### Base 000 — Bootstrap Arquitectónico, Spec Kit y Gobernanza 3-Pools (`GOB-20261214-01`)
+- `[x] [V]` Inicialización de `F:\08 - Desarrollo\AgyPulse` con `specify init` (`v0.8.15`, integración `agy`, scripts `ps`, auto-commits Git deshabilitados en `.specify/extensions.yml`).
+- `[x] [V]` Relevamiento empírico de contratos oficiales de `agy.exe` (`agy usage --json`, `useAiCredits`, `useG1Credits`, `--settings`, `agy conversations clean`).
+- `[x] [V]` Ratificación inicial de `.specify/memory/constitution.md` (`v1.0.0`) con Principios I–VIII.
+- `[x] [V]` Documentación canónica base (`scope-and-requirements.md`, `architecture-and-design.md`, `MULTI_AGENT_FRAMEWORK.md`, `RUNBOOK_DEV.md`, `GUIA_SPECKIT.md`, `AGENTS.md`) y skills adaptadas en `.agents/skills/`.
+
+### Spec 001 — Core Pulse Engine & Fail-Closed Billing Guard (`specs/001-core-pulse-engine-and-billing-guard`)
+- `[ ] [P]` Crear `AgyPulse.sln`, `src/AgyPulse.Core` y `tests/AgyPulse.Tests` (`net8.0-windows10.0.19041.0`).
+- `[ ] [P]` Implementar `AgyUsageParser` sobre el esquema JSON real de `agy.exe usage --json`.
+- `[ ] [P]` Implementar `BillingAndSubscriptionGuard` (Triple Candado: `config.json` `useAiCredits`, `settings.json` `useG1Credits` + variables de entorno de API Key, y `--settings "{\"useG1Credits\":false}"`).
+- `[ ] [P]` Implementar `PulseStateMachine` (no-op si `remaining_fraction < 0.9999` y `reset_time > UtcNow`; piso semanal `15 %`; disyuntor `delta > 0.5 %`; modo `24/7` y horario activo) + `OrphanConversationCleaner` + `RotatedJsonlLedger`.
+- `[ ] [P]` Suite xUnit sintética cubriendo el 100 % de las rutas de bloqueo de facturación, fallos de red/CLI y límites de cuota sin consumir tokens reales.
+
+### Spec 002 — Resident Daemon, Named Pipe IPC & Reversible Autostart (`specs/002-resident-daemon-ipc-and-autostart`)
+- `[ ] [P]` Crear `src/AgyPulse.App` con `Mutex` de sesión, servidor IPC `NamedPipeServerStream` (`PipeOptions.CurrentUserOnly`) y loop asíncrono cancelable con suscripción a `SystemEvents.PowerModeChanged` (`Resume`).
+- `[ ] [P]` Implementar subcomandos CLI (`status [--json]`, `pulse-now`, `pause`, `resume`, `ui`, `autostart enable|disable|status`).
+- `[ ] [P]` Implementar `RegistryRunAutostartManager` (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`) y pruebas sintéticas de registro/limpieza sobre claves de prueba aisladas.
+
+### Spec 003 — System Tray HUD & Dark-Mode Control Center (`specs/003-tray-hud-and-control-center-ui`)
+- `[ ] [P]` Implementar `TrayHudController` con íconos dinámicos generados en memoria (sin fugas de GDI `HICON`), tooltip con cuenta regresiva y `FullScreenDetector` (Principio IV).
+- `[ ] [P]` Implementar `ControlCenterForm` (WinForms modo oscuro limpio y DPI-aware) con Tab 1 (*Cuotas Dual-Pool & Radar de Ventana Dulce*) y Tab 2 (*Escudo de Facturación, Configuración & Ledger JSONL*).
+
+### Spec 004 — Workstation Utilities: 3-Pool CLI Dispatcher, Conversations & Spec Monitor (`specs/004-workstation-utilities-and-pool-launcher`)
+- `[ ] [P]` Implementar Tab 3 (*Despachador Multi-Agente 3-Pools*): recomendación automática según cuota en vivo + copiado/lanzamiento de comandos CLI (`agy` / `codex`) y plantillas de Handoff.
+- `[ ] [P]` Implementar Tab 4 (*Higiene `agy conversations` & Workspaces Spec Kit*): listado, compactación y limpieza segura con `--dry-run` / `--keep-recent`, más tarjetas de estado de repositorios Spec Kit locales.
+
+### Spec 005 — Packaging, Resource Soak & v1.0.0 Release Hardening (`specs/005-packaging-soak-and-release-hardening`)
+- `[ ] [P]` Scripts `scripts/publish.ps1`, `scripts/install-autostart.ps1` y `scripts/uninstall.ps1` (remoción limpia reversible).
+- `[ ] [P]` Validación de huella residente (`< 0.2 %` CPU idle, `< 60 MB` RAM, `0` fugas de handles) y auditoría cruzada cross-family antes de etiquetar `v1.0.0`.

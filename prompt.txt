@@ -1,0 +1,17 @@
+# Estado de Continuidad y Handoff Operativo — AgyPulse (2026-12-14)
+
+- **Handoff ID:** `GOB-20261214-06-R2`
+- **Ubicación del Proyecto:** `F:\08 - Desarrollo\AgyPulse`
+- **Estado del Portafolio (`docs/project_docs/ROADMAP.md`):** **`6 / 6` hitos cerrados (`100 %`)** — Base 000 + `Specs 001..005` completadas, auditadas en contexto independiente (`AUD-01..09` remediados) y certificadas `7/7 PASS` por `speckit-stabilize`.
+- **Baseline Verificada:**
+  - `dotnet build AgyPulse.sln -c Release`: **PASS (`0` warnings, `0` errors)** (`TreatWarningsAsErrors=true`, `Nullable=enable`).
+  - `dotnet test AgyPulse.sln -c Release --no-build`: **`27 / 27` PASS** (`0` failed, `0` skipped, `0` tokens reales consumidos).
+  - Binario portable publicado: `publish\win-x64\AgyPulse.exe` (`WorkingSet = 48.64 MB`, `PrivateMem = 12.03 MB`, IPC JSON y `shutdown` verificados con `0` procesos huérfanos).
+- **Auditoría Independiente:** `GOB-20261214-06` + `R2` en contexto aislado `read-only` (`Pool B Aislado`, dado que `Pool A Codex` y `Pool C Claude 3p-weekly` figuran en `0 %` hasta `2026-12-17`). Todos los hallazgos (`AUD-01`..`AUD-09`) cerrados con pruebas de regresión.
+
+## Próximo Paso Inmediato (Con Autorización Explícita del Usuario)
+
+1. **Instalar y activar en el inicio de Windows (sin UAC):**
+   `Set-Location "F:\08 - Desarrollo\AgyPulse"; .\scripts\install-autostart.ps1 -StartNow`
+   *(Para abrir la ventana del Centro de Control: clic doble en el ícono de bandeja, acceso directo `AgyPulse` en Menú Inicio o `AgyPulse.exe ui`; para desinstalar limpiamente: `.\scripts\uninstall.ps1`).*
+2. **Commit inicial en Git:** Ejecutar `git add` + `git commit` solo cuando el usuario lo autorice explícitamente.

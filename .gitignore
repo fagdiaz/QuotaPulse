@@ -1,0 +1,33 @@
+# .NET build & test artifacts
+[Bb]in/
+[Oo]bj/
+[Pp]ublish/
+artifacts/
+TestResults/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Local runtime, logs, transients & scratch
+logs/
+scratch/
+.tmp/
+*.log
+*.pid
+*.lock
+
+# Secrets & local environment overrides (NEVER COMMIT)
+.env
+.env.*
+!.env.example
+*credentials*.json
+*oauth_creds*.json
+*.pfx
+*.cer
+
+# IDE & OS
+.vs/
+.idea/
+Thumbs.db
+Desktop.ini
