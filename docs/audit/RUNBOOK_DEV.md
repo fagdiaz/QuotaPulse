@@ -1,27 +1,27 @@
-# Runbook de Desarrollo y Verificación — AgyPulse
+# Runbook de Desarrollo y Verificación — QuotaPulse
 
-**Ámbito:** Comandos deterministas de compilación, pruebas, diagnóstico oficial de `agy` y protocolo de evidencia para cierre de specs.
+**Ámbito:** Comandos deterministas de compilación, pruebas, diagnóstico oficial de `agy` / `codex` y protocolo de evidencia para cierre de specs.
 
 ---
 
 ## 1. Regla de Oro para Pruebas Automatizadas (Cero Quema de Cuota Real)
 
-- **Ningún test automatizado (`dotnet test`) puede invocar `agy.exe --print` real ni escribir en `%USERPROFILE%\.gemini`.**
-- Toda prueba unitaria o de integración local usa implementaciones falsas/sintéticas de `IAgyCliRunner` y directorios temporales bajo `%TEMP%\AgyPulse.Tests.<Guid>` que se eliminan en `Dispose()`.
-- Las consultas `agy.exe usage --json` en terminal de desarrollo son de **solo lectura y consumen `0` tokens**, por lo que están permitidas para diagnóstico real de estado.
+- **Ningún test automatizado (`dotnet test`) puede invocar `agy.exe --print` ni `codex exec` reales, ni escribir en `%USERPROFILE%\.gemini` o `%USERPROFILE%\.codex`.**
+- Toda prueba unitaria o de integración local usa implementaciones falsas/sintéticas de `IAgyCliRunner` / `ICodexCliRunner` y directorios temporales bajo `%TEMP%\QuotaPulse.Tests.<Guid>` que se eliminan en `Dispose()`.
+- Las consultas `agy.exe usage --json` y `codex app-server --stdio` (`account/read`, `account/rateLimits/read`) en terminal de desarrollo son de **solo lectura y consumen `0` tokens**, por lo que están permitidas para diagnóstico real de estado.
 
 ---
 
-## 2. Comandos Base de Validación (a partir de `Spec 001`)
+## 2. Comandos Base de Validación
 
-Ejecutar desde `F:\08 - Desarrollo\AgyPulse`:
+Ejecutar desde la raíz del repositorio (`F:\08 - Desarrollo\QuotaPulse`):
 
 ```powershell
 # 1. Compilación Release estricta (TreatWarningsAsErrors=true)
-dotnet build AgyPulse.sln -c Release
+dotnet build QuotaPulse.sln -c Release
 
 # 2. Suite completa de pruebas herméticas xUnit (0 tokens consumidos)
-dotnet test AgyPulse.sln -c Release --no-build --logger "console;verbosity=normal"
+dotnet test QuotaPulse.sln -c Release --no-build --logger "console;verbosity=normal"
 
 # 3. Higiene de formato y espacios en Git
 git diff --check
@@ -33,17 +33,15 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 
 ---
 
-## 3. Diagnóstico Oficial de Antigravity en la Estación Local (`0` Tokens)
+## 3. Diagnóstico Oficial de Proveedores en la Estación Local (`0` Tokens)
 
 ```powershell
-# Estado de cuota en texto legible (Pool B Gemini + Pool C Claude/GPT)
+# Estado consolidado (Antigravity + Codex + Planes + Escudos, 0 tokens)
+& "$env:LOCALAPPDATA\QuotaPulse\bin\QuotaPulse.exe" status
+
+# Estado de cuota de Antigravity en texto y JSON
 agy usage
-
-# Estado de cuota estructurado (contrato consumido por AgyPulse)
 agy usage --json
-
-# Catálogo de modelos disponibles en la suscripción actual
-agy models
 
 # Inspección de conversaciones guardadas en disco por agy CLI
 agy conversations list --limit 20 --sort age
@@ -60,10 +58,10 @@ $ideCfg = Get-Content "$env:USERPROFILE\.gemini\config\config.json" -Raw | Conve
 
 ## 4. Seguridad de Procesos Residentes Durante el Desarrollo
 
-- Al probar `AgyPulse.exe --resident` en runtime (`[V]`):
-  1. Verificar antes si ya existe una instancia activa (`Get-Process AgyPulse -ErrorAction SilentlyContinue | Select-Object Id, StartTime, Path`).
-  2. Distinguir claramente entre el binario compilado en `src/AgyPulse.App/bin/Release/...`, el binario publicado en `publish/win-x64/` y el proceso residente realmente en ejecución.
-  3. Detener procesos de prueba únicamente validando `Id` + `StartTime` o mediante el comando IPC limpio de salida, documentando la limpieza en la evidencia de la spec.
+- Al probar `QuotaPulse.exe --resident` en runtime (`[V]`):
+  1. Verificar antes si ya existe una instancia activa (`Get-Process QuotaPulse -ErrorAction SilentlyContinue | Select-Object Id, StartTime, Path`).
+  2. Distinguir claramente entre el binario compilado en `src/QuotaPulse.App/bin/Release/...`, el binario publicado en `publish/win-x64/`, la instalación estable en `%LOCALAPPDATA%\QuotaPulse\bin\QuotaPulse.exe` y el proceso residente realmente en ejecución.
+  3. Detener procesos de prueba únicamente validando `Id` + `StartTime` o mediante el comando IPC limpio (`QuotaPulse.exe shutdown`), documentando la limpieza en la evidencia de la spec.
 
 ---
 

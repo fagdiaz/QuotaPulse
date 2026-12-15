@@ -3,8 +3,8 @@
 )
 
 $ErrorActionPreference = "Stop"
-$installDir = Join-Path $env:LOCALAPPDATA "AgyPulse\bin"
-$targetExe = Join-Path $installDir "AgyPulse.exe"
+$installDir = Join-Path $env:LOCALAPPDATA "QuotaPulse\bin"
+$targetExe = Join-Path $installDir "QuotaPulse.exe"
 
 if (Test-Path $targetExe) {
     $prevPref = $ErrorActionPreference
@@ -17,21 +17,26 @@ if (Test-Path $targetExe) {
     Start-Sleep -Milliseconds 700
 }
 
-$stillRunning = @(Get-Process -Name "AgyPulse" -ErrorAction SilentlyContinue)
-if ($stillRunning.Count -gt 0) {
-    $stillRunning | Stop-Process -Force -ErrorAction SilentlyContinue
-    $stillRunning | Wait-Process -Timeout 3 -ErrorAction SilentlyContinue
+foreach ($procName in @("QuotaPulse", "AgyPulse")) {
+    $stillRunning = @(Get-Process -Name $procName -ErrorAction SilentlyContinue)
+    if ($stillRunning.Count -gt 0) {
+        $stillRunning | Stop-Process -Force -ErrorAction SilentlyContinue
+        $stillRunning | Wait-Process -Timeout 3 -ErrorAction SilentlyContinue
+    }
 }
 
-# Limpieza garantizada de HKCU Run por si el ejecutable ya había sido borrado
 $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
-if (Get-ItemProperty -Path $runKey -Name "AgyPulse" -ErrorAction SilentlyContinue) {
-    Remove-ItemProperty -Path $runKey -Name "AgyPulse" -Force
+foreach ($valName in @("QuotaPulse", "AgyPulse")) {
+    if (Get-ItemProperty -Path $runKey -Name $valName -ErrorAction SilentlyContinue) {
+        Remove-ItemProperty -Path $runKey -Name $valName -Force
+    }
 }
 
-$shortcutPath = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\AgyPulse.lnk"
-if (Test-Path $shortcutPath) {
-    Remove-Item -Path $shortcutPath -Force
+foreach ($lnk in @("QuotaPulse.lnk", "AgyPulse.lnk")) {
+    $shortcutPath = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\$lnk"
+    if (Test-Path $shortcutPath) {
+        Remove-Item -Path $shortcutPath -Force
+    }
 }
 
 if (Test-Path $installDir) {
@@ -39,11 +44,11 @@ if (Test-Path $installDir) {
 }
 
 if ($PurgeData) {
-    $dataDir = Join-Path $env:LOCALAPPDATA "AgyPulse"
+    $dataDir = Join-Path $env:LOCALAPPDATA "QuotaPulse"
     if (Test-Path $dataDir) {
         Remove-Item -Path $dataDir -Recurse -Force
     }
-    Write-Host "AgyPulse desinstalado por completo (incluyendo datos/logs locales)."
+    Write-Host "QuotaPulse desinstalado por completo (incluyendo datos/logs locales)."
 } else {
-    Write-Host "AgyPulse desinstalado limpiamente (autostart, acceso directo y binarios removidos; datos conservados en %LOCALAPPDATA%\AgyPulse)."
+    Write-Host "QuotaPulse desinstalado limpiamente (autostart, acceso directo y binarios removidos; datos conservados en %LOCALAPPDATA%\QuotaPulse)."
 }

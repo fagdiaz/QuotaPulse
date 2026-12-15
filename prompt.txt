@@ -1,17 +1,15 @@
-# Estado de Continuidad y Handoff Operativo — AgyPulse (2026-12-14)
+# Estado de Continuidad y Handoff Operativo — QuotaPulse (`v2.0.0`, 2026-12-14)
 
-- **Handoff ID:** `GOB-20261214-06-R2`
-- **Ubicación del Proyecto:** `F:\08 - Desarrollo\AgyPulse`
-- **Estado del Portafolio (`docs/project_docs/ROADMAP.md`):** **`6 / 6` hitos cerrados (`100 %`)** — Base 000 + `Specs 001..005` completadas, auditadas en contexto independiente (`AUD-01..09` remediados) y certificadas `7/7 PASS` por `speckit-stabilize`.
+- **Handoff ID:** `GOB-20261214-09`
+- **Repositorio remoto:** `https://github.com/fagdiaz/QuotaPulse.git` *(renombrado y verificado vía `gh` + `git ls-remote`)*
+- **Repositorio local:** `F:\08 - Desarrollo\AgyPulse` *(listo para renombrar a `F:\08 - Desarrollo\QuotaPulse` tras commit/push y cierre del workspace en Antigravity)*
+- **Estado del Portafolio (`docs/project_docs/ROADMAP.md`):** **`9 / 9` hitos cerrados (`100 %`)** — `v2.0.0` (**QuotaPulse**: rebrand integral + Multi-Proveedor **Antigravity Gemini/Claude + Codex ChatGPT Plus**, detección y visualización de planes activos, Cuádruple Candado fail-closed Codex + Triple Candado AGY, dashboard 3-Pool DPI-safe e ícono tri-arco `QuotaPulse.ico`).
 - **Baseline Verificada:**
-  - `dotnet build AgyPulse.sln -c Release`: **PASS (`0` warnings, `0` errors)** (`TreatWarningsAsErrors=true`, `Nullable=enable`).
-  - `dotnet test AgyPulse.sln -c Release --no-build`: **`27 / 27` PASS** (`0` failed, `0` skipped, `0` tokens reales consumidos).
-  - Binario portable publicado: `publish\win-x64\AgyPulse.exe` (`WorkingSet = 48.64 MB`, `PrivateMem = 12.03 MB`, IPC JSON y `shutdown` verificados con `0` procesos huérfanos).
-- **Auditoría Independiente:** `GOB-20261214-06` + `R2` en contexto aislado `read-only` (`Pool B Aislado`, dado que `Pool A Codex` y `Pool C Claude 3p-weekly` figuran en `0 %` hasta `2026-12-17`). Todos los hallazgos (`AUD-01`..`AUD-09`) cerrados con pruebas de regresión.
-
-## Próximo Paso Inmediato (Con Autorización Explícita del Usuario)
-
-1. **Instalar y activar en el inicio de Windows (sin UAC):**
-   `Set-Location "F:\08 - Desarrollo\AgyPulse"; .\scripts\install-autostart.ps1 -StartNow`
-   *(Para abrir la ventana del Centro de Control: clic doble en el ícono de bandeja, acceso directo `AgyPulse` en Menú Inicio o `AgyPulse.exe ui`; para desinstalar limpiamente: `.\scripts\uninstall.ps1`).*
-2. **Commit inicial en Git:** Ejecutar `git add` + `git commit` solo cuando el usuario lo autorice explícitamente.
+  - `dotnet build QuotaPulse.sln -c Release`: **PASS (`0` warnings, `0` errors)** (`Version 2.0.0`).
+  - `dotnet test QuotaPulse.sln -c Release --no-build`: **`41 / 41` PASS** (`0` failed, `0` skipped, `0` tokens reales).
+  - Auditoría Adversarial Independiente (`GOB-20261214-09-AUDIT` + `R2`): **`RATIFICADO`** (`9 / 9` hallazgos `P0-01`, `P1-01..04`, `P2-01..04` remediados y verificados).
+  - `speckit-stabilize`: **`7 / 7` PASS**.
+  - Instalado en ruta estable: `%LOCALAPPDATA%\QuotaPulse\bin\QuotaPulse.exe` + acceso directo con ícono tri-arco en Menú Inicio (`QuotaPulse.lnk`) + `HKCU\...\Run\QuotaPulse` (instalación heredada `AgyPulse` removida limpiamente).
+- **Próximo paso pendiente de orden del usuario:**
+  1. Autorizar `git commit` + tag `v2.0.0` + `git push` hacia `https://github.com/fagdiaz/QuotaPulse.git`.
+  2. Cerrar el workspace en Antigravity, renombrar la carpeta `F:\08 - Desarrollo\AgyPulse` -> `F:\08 - Desarrollo\QuotaPulse` y reabrirla como `QuotaPulse` en Antigravity.

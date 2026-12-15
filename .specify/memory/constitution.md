@@ -1,21 +1,18 @@
 <!--
-SYNC IMPACT REPORT · GOB-20261214-01 · 2026-12-14
-Initial Ratification: Version 1.0.0 (MAJOR baseline).
-Synthesizes and upgrades:
-1. Domain & Billing Safety Invariants for AgyPulse (Fail-Closed Zero Paid-Credits Triple Lock,
-   Active Subscription Verification via sanctioned `agy usage --json`, <= 0.5% 5h-quota pulse
-   ceiling with minimal-footprint Hydrogen ping, Weekly Quota Floor protection, and automatic
-   synthetic conversation cleanup).
-2. Windows Resident Engineering Discipline from ResourceOptimizer v1.2.0 (Current-user execution,
-   Focus & Full-Screen Integrity, bounded CPU/RAM/JSONL retention, PowerModes.Resume resilience,
-   reversible autostart, and Development Resource Discipline at <= 10% 5h quota).
-3. Multi-Agent Governance from OneITB23 v2.2.0 Principles VII, IX, X, and XI (Evidence-based
-   [I]/[V] truth, Single-Spec Execution Invariant, 3-Pool Multi-Model Routing across Codex Pool A /
-   Gemini 4 Pool B / Anthropic Pool C with verified CLI execution commands, non-blocking fallback
-   chain, Flow Clarity `Mode L`/`Mode T` 1-line Spanish comments, and mandatory closeout minutes).
+SYNC IMPACT REPORT · GOB-20261214-08 · 2026-12-14
+Amendment: Version 1.1.0 (MINOR — Multi-Provider Expansion & Rebrand to QuotaPulse).
+1. Rebrands project identity from `AgyPulse` to `QuotaPulse` (`QuotaPulse.sln`, `QuotaPulse.exe`,
+   `%LOCALAPPDATA%\QuotaPulse`, Named Pipe `QuotaPulse.<SID>`, `HKCU\...\Run\QuotaPulse`).
+2. Extends Principle I & II to Multi-Provider Fail-Closed Zero Paid-Credits Protection:
+   - Antigravity (Google AI Pro / Ultra — Gemini Pool B & Claude Pool C): Triple Lock (`useAiCredits`,
+     `useG1Credits`, direct API key env vars, `--settings "{\"useG1Credits\":false}"`) + `<= 0.5%` delta.
+   - Codex (OpenAI / ChatGPT Plus / Pro — Pool A): Quad Lock (`OPENAI_API_KEY` env/file block,
+     `auth_mode == "chatgpt"`, active paid `planType`, `ordinaryUsageAllowed` / no paid credit overage),
+     `--ephemeral` zero-history pulse, and integer delta circuit breaker (`<= 2%` default, hard max `5%`).
+3. Preserves all prior invariants (Principles III–VIII) and hermetic zero-token xUnit testing.
 -->
 
-# AgyPulse Constitution
+# QuotaPulse Constitution
 
 ## Core Principles
 
@@ -211,4 +208,4 @@ Git auto-commits and auto-pushes are strictly disabled; commits are feature-scop
 explicit user authorization. Constitutional amendments require a Sync Impact Report, dependent
 skill/template review, and Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-14
+**Version**: 1.1.0 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-14

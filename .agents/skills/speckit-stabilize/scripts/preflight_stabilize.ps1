@@ -11,8 +11,12 @@ $gates = [ordered]@{}
 $failed = $false
 
 # Gate 1: git diff --check
+$prevPref = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 git diff --check 2>&1 | Out-Null
-$gates["Gate1_GitDiffCheck"] = if ($LASTEXITCODE -eq 0) { "PASS" } else { $failed = $true; "FAIL" }
+$diffExit = $LASTEXITCODE
+$ErrorActionPreference = $prevPref
+$gates["Gate1_GitDiffCheck"] = if ($diffExit -eq 0) { "PASS" } else { $failed = $true; "FAIL" }
 
 # Gate 2: Secret & credential file scan
 $forbiddenFiles = Get-ChildItem -Path $repoRoot -Recurse -File -Force -ErrorAction SilentlyContinue |
@@ -28,8 +32,14 @@ if (Test-Path $srcDir) {
     $csFiles = Get-ChildItem -Path $srcDir -Recurse -Filter "*.cs" -File -ErrorAction SilentlyContinue
     $printRefs = @($csFiles | Select-String -Pattern "--print" -SimpleMatch)
     $hardlockRefs = @($csFiles | Select-String -Pattern "useG1Credits" -SimpleMatch)
+    $codexExecRefs = @($csFiles | Select-String -Pattern "codex" -SimpleMatch | Where-Object { $_.Line -match "exec" })
+    $codexEphemeralRefs = @($csFiles | Select-String -Pattern "--ephemeral" -SimpleMatch)
+    $codexApiKeyGuardRefs = @($csFiles | Select-String -Pattern "OPENAI_API_KEY" -SimpleMatch)
     if ($printRefs.Count -gt 0 -and $hardlockRefs.Count -eq 0) {
         $gates["Gate3_PaidCreditsHardlock"] = "FAIL: '--print' detected in src/ without 'useG1Credits' hardlock."
+        $failed = $true
+    } elseif ($codexExecRefs.Count -gt 0 -and ($codexEphemeralRefs.Count -eq 0 -or $codexApiKeyGuardRefs.Count -eq 0)) {
+        $gates["Gate3_PaidCreditsHardlock"] = "FAIL: Codex exec detected without '--ephemeral' and 'OPENAI_API_KEY' guard."
         $failed = $true
     } else {
         $gates["Gate3_PaidCreditsHardlock"] = "PASS"
@@ -39,7 +49,8 @@ if (Test-Path $srcDir) {
 }
 
 # Gate 4 & Gate 5: .NET Release Build & Hermetic xUnit Suite
-$sln = Join-Path $repoRoot "AgyPulse.sln"
+$sln = Join-Path $repoRoot "QuotaPulse.sln"
+if (-not (Test-Path $sln)) { $sln = Join-Path $repoRoot "AgyPulse.sln" }
 if (Test-Path $sln) {
     dotnet build $sln -c Release --nologo
     if ($LASTEXITCODE -eq 0) {

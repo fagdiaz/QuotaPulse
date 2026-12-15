@@ -4,6 +4,27 @@
 
 ---
 
+## 2026-12-14 · `GOB-20261214-09` — Cierre `Spec 008` (`QuotaPulse v2.0.0`: Proveedor Codex ChatGPT Plus, Telemetría de Planes Activos y Auditoría `R2 RATIFICADO`)
+
+- **Agente / Pool / Modelo:** `Local AGY (Pool B)` · `Gemini 4 Neon (High)` + Auditoría Adversarial Independiente (`research · pro`, `GOB-20261214-09-AUDIT` + `R2`).
+- **Alcance Ejecutado:** Implementación completa de `CodexBillingGuard.cs` (Cuádruple Candado fail-closed: `OPENAI_API_KEY`/`CODEX_API_KEY` en `Process`/`User`/`Machine`, `~/.codex/auth.json` `auth_mode == chatgpt`, `planType` elegible `plus`/`pro`/`team`/`business`/`enterprise`, `ordinaryUsageAllowed` y bloqueo de créditos extra/ilimitados), `CodexCliRunner.cs` (`codex app-server --stdio` JSON-RPC de `0` tokens + `codex exec --ephemeral` read-only con resolución directa `codex.exe`/`node.exe + codex.js` sin `cmd.exe` y tree-kill), integración aislada de fallos en `PulseEngine.cs` (cooldown anti-bucle por redondeo entero `0%`, fusión de `QuotaSnapshot` y estado agregado fail-closed), UI 3-Pool DPI-safe en `ControlCenterForm.cs` y `WorkstationUtilityTabs.cs` con badges de plan vigente (`Antigravity Pro` + `ChatGPT Plus`), bandeja tri-arco (`DynamicTrayIconFactory`/`TrayHudController`) y CLI `--pool gemini|claude|codex|all`. Remediados los 9 hallazgos (`P0-01`, `P1-01..04`, `P2-01..04`) y ratificados en `R2`.
+- **Evidencia Verificada:** `dotnet build QuotaPulse.sln -c Release` (`0` warnings/errors); `dotnet test QuotaPulse.sln -c Release` (`41/41` PASS, `0` tokens reales); `speckit-stabilize` `7/7` PASS; publicación `QuotaPulse.exe v2.0.0`, migración limpia desde `AgyPulse` en `%LOCALAPPDATA%\QuotaPulse\bin\QuotaPulse.exe` y verificación `QuotaPulse.exe status` en vivo (`0` tokens).
+- **Pendiente / Próximo Paso:** Renombre del repositorio remoto en GitHub (`AgyPulse` -> `QuotaPulse`), actualización de `origin` + `git commit` + tag `v2.0.0` + `push` previa autorización del usuario, y renombre final de la carpeta física / proyecto en Antigravity.
+
+## 2026-12-14 · `GOB-20261214-08` — Cierre `Spec 007` (Rebranding Integral a `QuotaPulse` y Core Multi-Proveedor)
+
+- **Agente / Pool / Modelo:** `Local AGY (Pool B)` · `Gemini 4 Neon (High)`.
+- **Alcance Ejecutado:** Renombre integral de solución, proyectos, namespaces, IPC (`QuotaPulse.<SID>`), Mutex, autostart `HKCU\...\Run\QuotaPulse`, scripts (`publish.ps1`, `install-autostart.ps1` con limpieza heredada de `AgyPulse`, `uninstall.ps1`, `generate-icon.ps1`), ícono multi-resolución tri-arco `QuotaPulse.ico`, enmienda de Constitución a `v1.1.0`, migración no destructiva desde `%LOCALAPPDATA%\AgyPulse`, y contratos Multi-Proveedor (`ProviderKind`, `ProviderPlanInfo`, `PoolTarget.Codex`) con detección de plan activo Antigravity.
+- **Evidencia Verificada:** `dotnet build QuotaPulse.sln -c Release` (`0` warnings/errors); `dotnet test QuotaPulse.sln -c Release` (`34/34` PASS, `0` tokens reales); `speckit-stabilize` `7/7` PASS.
+- **Pendiente / Próximo Paso:** Activar `Spec 008` (`specs/008-codex-plus-provider-and-plan-telemetry`) para implementar el proveedor Codex (ChatGPT Plus), su Cuádruple Candado, el dashboard 3-Pool con badges de plan activo y la auditoría adversarial independiente.
+
+## 2026-12-14 · `GOB-20261214-07` — Cierre `Spec 006` (`v1.1.0` Dual-Pool `Gemini + Claude`, Ícono Propio y UI Oscura Moderna)
+
+- **Agente / Pool / Modelo:** `Local AGY (Pool B)` · `Gemini 4 Neon (High)` + Consulta Arquitectónica (`Principal Architect`, `pro`) + Auditoría Independiente (`GOB-20261214-07-AUDIT`).
+- **Alcance Ejecutado:** Generación e incrustación de `src/AgyPulse.App/Assets/AgyPulse.ico` (`16..256 px`), motor Dual-Pool secuencial en `AgyPulse.Core` (`PoolTarget`, `PoolRuntimeState` retrocompatible con `v1.0.0`, pulso `claude-sonnet-5-5-low` con Triple Candado y limpieza automática, programación exacta al desbloqueo de `3p-weekly` y disyuntores `<= 0.5 %` independientes), rediseño estético sin cromo blanco de WinForms (barra lateral oscura, `RoundedCardPanel`, `DarkProgressBar`, menú de bandeja `DarkToolStripRenderer`, vista previa de `prompt.txt`, relojes en vivo de `5h` y `Semanal` para ambos pools y fix `S6-01` para DPI `125 %+`).
+- **Evidencia Verificada:** `dotnet build -c Release` (`0` warnings/errors); `dotnet test -c Release` (`31/31` PASS, `0` tokens reales); `speckit-stabilize` `7/7` PASS; publicación `v1.1.0`, reinstalación en `%LOCALAPPDATA%\AgyPulse\bin\AgyPulse.exe` y `git push origin master --tags`.
+- **Pendiente / Próximo Paso:** Disponible para feedback visual sobre `v1.1.0` en el escritorio del usuario.
+
 ## 2026-12-14 · `GOB-20261214-06` — Cierre `Spec 005`, Auditoría Independiente (`AUD-01..09`) y Entrega `v1.0.0`
 
 - **Agente / Pool / Modelo:** `Local AGY (Pool B)` · `Gemini 4 Neon (High)` + Auditoría Independiente Read-Only (`Pool B Aislado`, `GOB-20261214-06` / `R2`, dado que `Pool A Codex` y `Pool C Claude 3p-weekly` estaban al `0 %`).

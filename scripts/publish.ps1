@@ -12,8 +12,8 @@ if (Test-Path $outDir) {
 }
 
 $scArg = if ($SelfContained) { "true" } else { "false" }
-Write-Host "Publicando AgyPulse portable (win-x64, SelfContained=$scArg)..."
-dotnet publish "src\AgyPulse.App\AgyPulse.App.csproj" `
+Write-Host "Publicando QuotaPulse portable (win-x64, SelfContained=$scArg)..."
+dotnet publish "src\QuotaPulse.App\QuotaPulse.App.csproj" `
     -c Release `
     -r win-x64 `
     --self-contained $scArg `
@@ -27,7 +27,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "Fallo dotnet publish con exit code $LASTEXITCODE"
 }
 
-$exe = Join-Path $outDir "AgyPulse.exe"
+$exe = Join-Path $outDir "QuotaPulse.exe"
 if (-not (Test-Path $exe)) {
     throw "No se encontró el ejecutable publicado en $exe"
 }

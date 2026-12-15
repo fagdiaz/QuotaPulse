@@ -1,9 +1,8 @@
 <!-- SPECKIT START -->
-# AgyPulse — Agent Instructions
+# QuotaPulse — Agent Instructions
 
-**Operational baseline:** `2026-12-14` (`GOB-20261214-01`)
-**Project state:** Foundation & Spec Kit `v0.8.15` initialized; Constitution `v1.0.0` ratified;
-ready to execute sequential specs starting at `Spec 001` (`specs/001-core-pulse-engine-and-billing-guard`).
+**Operational baseline:** `2026-12-14` (`GOB-20261214-08`)
+**Project state:** Rebranded to **QuotaPulse** (`v2.0.0`) with Constitution `v1.1.0` (Multi-Provider Fail-Closed Zero Paid-Credits Shield across Antigravity + Codex ChatGPT Plus).
 
 ## 1. Mandatory Context And Precedence
 
@@ -74,7 +73,7 @@ Never promote `[I]` (build/isolated tests) to `[V]` (runtime verified) without p
 
 ## 5. Required Validation & Git Hygiene
 
-- Finite commands only: `dotnet build AgyPulse.sln -c Release`, `dotnet test AgyPulse.sln -c Release --no-build`, `git diff --check`, and `& ".agents/skills/speckit-stabilize/scripts/preflight_stabilize.ps1" -RunTests $true -Certify`.
+- Finite commands only: `dotnet build QuotaPulse.sln -c Release`, `dotnet test QuotaPulse.sln -c Release --no-build`, `git diff --check`, and `& ".agents/skills/speckit-stabilize/scripts/preflight_stabilize.ps1" -RunTests $true -Certify`.
 - Never leave test resident processes running; capture `PID` + `StartTime` and document cleanup.
 - **No automatic `git commit` or `git push`**: the USER holds exclusive authority over Git commits/pushes. Preserve unrelated worktree changes.
 - Prepend one reverse-chronological minute to `docs/audit/DEVELOPMENT_LOG.md` at every spec closeout.
