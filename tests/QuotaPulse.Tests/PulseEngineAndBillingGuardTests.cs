@@ -256,7 +256,7 @@ public sealed class PulseEngineAndBillingGuardTests
         runner.EnqueueSuccess(TempTestSandbox.BuildUsageJson(1.0, null));
         runner.EnqueueSuccess(TempTestSandbox.BuildPulseJson("conv-pulse-001", totalTokens: 38));
         runner.EnqueueSuccess("Deleted 1 conversation.");
-        runner.EnqueueSuccess(TempTestSandbox.BuildUsageJson(0.9992, newReset));
+        runner.EnqueueSuccess(TempTestSandbox.BuildUsageJson(0.9899, newReset));
 
         var engine = CreateEngine(sandbox, runner, now);
         var result = await engine.EvaluateAsync();
@@ -267,7 +267,7 @@ public sealed class PulseEngineAndBillingGuardTests
         Assert.Equal("conv-pulse-001", result.CleanedConversationId);
         Assert.Equal(38, result.PulseTokens);
         Assert.NotNull(result.MeasuredDeltaFraction);
-        Assert.True(result.MeasuredDeltaFraction!.Value <= 0.005);
+        Assert.InRange(result.MeasuredDeltaFraction!.Value, 0.0095, 0.03);
         Assert.Equal(newReset.AddSeconds(35), result.NextCheckUtc);
 
         // Verificar que la llamada #2 inyectó el candado duro --settings {"useG1Credits":false}
@@ -289,14 +289,14 @@ public sealed class PulseEngineAndBillingGuardTests
         runner.EnqueueSuccess(TempTestSandbox.BuildUsageJson(1.0, null));
         runner.EnqueueSuccess(TempTestSandbox.BuildPulseJson("conv-heavy-001", totalTokens: 5000));
         runner.EnqueueSuccess("Deleted");
-        runner.EnqueueSuccess(TempTestSandbox.BuildUsageJson(0.993, now.AddHours(5))); // 0.7% delta > 0.5%
+        runner.EnqueueSuccess(TempTestSandbox.BuildUsageJson(0.96, now.AddHours(5))); // 4.0% delta > 3.0%
 
         var engine = CreateEngine(sandbox, runner, now);
         var first = await engine.EvaluateAsync();
 
         Assert.Equal(PulseEngineStatus.CircuitBreakerTripped, first.Status);
         Assert.True(first.PulseFired);
-        Assert.True(first.MeasuredDeltaFraction > 0.005);
+        Assert.True(first.MeasuredDeltaFraction > 0.03);
 
         // Siguiente ciclo automático queda retenido por el disyuntor sin pulsar
         runner.EnqueueSuccess(TempTestSandbox.BuildUsageJson(1.0, null));
@@ -316,7 +316,7 @@ public sealed class PulseEngineAndBillingGuardTests
         runner.EnqueueSuccess(TempTestSandbox.BuildUsageJson(1.0, null));
         runner.EnqueueSuccess(TempTestSandbox.BuildPulseJson("conv-orphan-99"));
         runner.EnqueueFailure(exitCode: 1, stderr: "locked");
-        runner.EnqueueSuccess(TempTestSandbox.BuildUsageJson(0.9995, newReset));
+        runner.EnqueueSuccess(TempTestSandbox.BuildUsageJson(0.9899, newReset));
 
         var engine = CreateEngine(sandbox, runner, now);
         var first = await engine.EvaluateAsync();
@@ -326,7 +326,7 @@ public sealed class PulseEngineAndBillingGuardTests
         Assert.Equal(1, first.RemainingOrphans);
 
         // En el siguiente ciclo (ventana activa), barre el huérfano automáticamente con 0 tokens
-        runner.EnqueueSuccess(TempTestSandbox.BuildUsageJson(0.9995, newReset));
+        runner.EnqueueSuccess(TempTestSandbox.BuildUsageJson(0.9899, newReset));
         runner.EnqueueSuccess("Cleaned on retry");
         var second = await engine.EvaluateAsync();
 

@@ -27,6 +27,10 @@ public static class AgyCommandBuilder
     public const string DefaultClaudePulseModel = "claude-sonnet-5-5-low";
     public const string HardLockedNoCreditsSettingsJson = "{\"useG1Credits\":false}";
     public const string MinimalPulsePrompt = "Reply only: OK";
+    public const string CalibratedPulsePrompt =
+        "QuotaPulse 5h window heartbeat (no tools, no file access). Reply with a numbered checklist of 18 concise one-line software reliability tips in plain text, then end with PULSE_OK.";
+    public const string CalibratedFollowUpPrompt =
+        "QuotaPulse 5h calibration follow-up (no tools, no file access). Write 28 concise numbered one-line engineering diagnostics items in plain text, then end with PULSE_OK.";
 
     // Solicitud de lectura -> construye argumentos de agy usage --json -> consulta de 0 tokens
     public static IReadOnlyList<string> BuildUsageJsonArgs() =>
@@ -35,7 +39,26 @@ public static class AgyCommandBuilder
     // Modelo y timeout -> construye pulso mínimo con candado useG1Credits=false -> lista segura para ArgumentList
     public static IReadOnlyList<string> BuildMinimalPulseArgs(
         string? modelId = null,
-        int printTimeoutSeconds = 45)
+        int printTimeoutSeconds = 45) =>
+        BuildPulseArgsWithPrompt(modelId, printTimeoutSeconds, MinimalPulsePrompt);
+
+    // Modelo, objetivo y paso -> construye pulso calibrado ~1% con candado useG1Credits=false -> ArgumentList segura
+    public static IReadOnlyList<string> BuildCalibratedPulseArgs(
+        string? modelId = null,
+        int printTimeoutSeconds = 45,
+        double targetFraction = 0.01,
+        int stepIndex = 1)
+    {
+        var prompt = targetFraction < 0.005
+            ? MinimalPulsePrompt
+            : (stepIndex <= 1 ? CalibratedPulsePrompt : CalibratedFollowUpPrompt);
+        return BuildPulseArgsWithPrompt(modelId, printTimeoutSeconds, prompt);
+    }
+
+    private static IReadOnlyList<string> BuildPulseArgsWithPrompt(
+        string? modelId,
+        int printTimeoutSeconds,
+        string prompt)
     {
         var resolvedModel = string.IsNullOrWhiteSpace(modelId) ? DefaultPulseModel : modelId.Trim();
         var clampedTimeout = Math.Clamp(printTimeoutSeconds, 10, 120);
@@ -50,7 +73,7 @@ public static class AgyCommandBuilder
             "--settings", HardLockedNoCreditsSettingsJson,
             "--output-format", "json",
             "--print-timeout", $"{clampedTimeout}s",
-            "--print", MinimalPulsePrompt
+            "--print", prompt
         ];
     }
 
@@ -105,6 +128,7 @@ public sealed class ProcessAgyCliRunner : IAgyCliRunner
             FileName = _executablePath,
             UseShellExecute = false,
             CreateNoWindow = true,
+            WindowStyle = ProcessWindowStyle.Hidden,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8,

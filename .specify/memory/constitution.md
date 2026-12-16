@@ -1,15 +1,19 @@
 <!--
-SYNC IMPACT REPORT · GOB-20261214-08 · 2026-12-14
-Amendment: Version 1.1.0 (MINOR — Multi-Provider Expansion & Rebrand to QuotaPulse).
-1. Rebrands project identity from `AgyPulse` to `QuotaPulse` (`QuotaPulse.sln`, `QuotaPulse.exe`,
-   `%LOCALAPPDATA%\QuotaPulse`, Named Pipe `QuotaPulse.<SID>`, `HKCU\...\Run\QuotaPulse`).
-2. Extends Principle I & II to Multi-Provider Fail-Closed Zero Paid-Credits Protection:
-   - Antigravity (Google AI Pro / Ultra — Gemini Pool B & Claude Pool C): Triple Lock (`useAiCredits`,
-     `useG1Credits`, direct API key env vars, `--settings "{\"useG1Credits\":false}"`) + `<= 0.5%` delta.
-   - Codex (OpenAI / ChatGPT Plus / Pro — Pool A): Quad Lock (`OPENAI_API_KEY` env/file block,
-     `auth_mode == "chatgpt"`, active paid `planType`, `ordinaryUsageAllowed` / no paid credit overage),
-     `--ephemeral` zero-history pulse, and integer delta circuit breaker (`<= 2%` default, hard max `5%`).
-3. Preserves all prior invariants (Principles III–VIII) and hermetic zero-token xUnit testing.
+SYNC IMPACT REPORT · GOB-20261215-01 · 2026-12-15
+Amendment: Version 1.2.0 (MINOR — CLI-First Multi-Agent Mandate, Calibrated ~1% 5h Pulse & Decoupled Headless Service Architecture).
+1. Cleans all remaining `AgyPulse` body references to `QuotaPulse` and embeds Multi-Provider Zero Paid-Credits
+   protections (Antigravity Triple Lock + Codex Quad Lock) directly in Principle I.
+2. Amends Principle II from `0.5%` ceiling to a calibrated `~1%` 5-hour pulse target with mandatory post-pulse
+   clock-start verification (`reset_time > UtcNow` AND visible consumption >= ~1%, calibrated circuit breaker
+   default `3.0%` / hard cap `5.0%` Antigravity and default `3%` / hard cap `5%` Codex) after real runtime telemetry proved `0.50%` caused false lockouts at `1.01%`
+   and `0%` integer rounding left Codex windows visually unstarted.
+3. Amends Principles III & IV to formalize decoupled architecture: headless user-session background service
+   (`QuotaPulse.Service.exe`, supervised via Task Scheduler ONLOGON with auto-restart, never `Session 0`/`LocalSystem`)
+   + visual-only UI client (`QuotaPulse.exe`) displaying live Service Running/Stopped status & controls.
+4. Hardens Principle VII to **CLI-First Mandatory Multi-Agent Execution**: all independent multi-agent operations,
+   architectural reviews, and audits (Pool A `codex exec`, Pool C `agy --model claude-*`, Pool B `agy --model gemini-4-carbon-high`)
+   MUST execute via documented non-interactive CLI commands. Internal `invoke_subagent` is restricted to platform-only
+   tools (`browser`, `image-generator`) or explicitly disclosed fallback when CLI execution is impossible.
 -->
 
 # QuotaPulse Constitution
@@ -18,78 +22,109 @@ Amendment: Version 1.1.0 (MINOR — Multi-Provider Expansion & Rebrand to QuotaP
 
 ### I. Zero Paid-Credits & Active Subscription Invariant (Fail-Closed Billing Shield)
 
-`AgyPulse` MUST NEVER execute any token-consuming command when paid AI credits, overage billing,
+`QuotaPulse` MUST NEVER execute any token-consuming command when paid AI credits, overage billing,
 or pay-as-you-go API keys are active or could be charged. Every automated or manual pulse MUST
-pass a **Triple Fail-Closed Billing Lock** immediately before invocation:
+pass its provider's fail-closed billing lock immediately before invocation:
 
-1. **IDE Billing Config Lock**: Inspect `%USERPROFILE%\.gemini\config\config.json`. If
-   `userSettings.useAiCredits` is `true`, or if the file exists in a corrupted/unparseable state
-   that prevents verifying the flag when previously present, pulse execution MUST abort immediately
-   with state `PAUSED_PAID_CREDITS_ENABLED`.
-2. **CLI Billing Config & Environment Lock**: Inspect
-   `%USERPROFILE%\.gemini\antigravity-cli\settings.json` and the process/user environment. If
-   `useG1Credits` is `true`, or if direct-billing environment variables (`GEMINI_API_KEY`,
-   `GOOGLE_API_KEY`, `GOOGLE_GENAI_USE_VERTEXAI`, `ANTHROPIC_API_KEY`) are set in the execution
-   environment, pulse execution MUST abort immediately with state `PAUSED_PAID_BILLING_DETECTED`.
-3. **Engine-Level CLI Hard Override**: Every `agy.exe` pulse invocation MUST explicitly pass
-   `--settings "{\"useG1Credits\":false}"` so the official Antigravity CLI refuses fallback credit
-   consumption at runtime even if global settings change mid-flight.
+1. **Antigravity Triple Fail-Closed Lock (Google AI Pro / Ultra — Gemini & Claude):**
+   - **IDE Billing Config Lock**: Inspect `%USERPROFILE%\.gemini\config\config.json`. If
+     `userSettings.useAiCredits` is `true`, or if the file exists in a corrupted/unparseable state,
+     pulse execution MUST abort immediately with state `PAUSED_PAID_CREDITS_ENABLED`.
+   - **CLI Billing Config & Environment Lock**: Inspect
+     `%USERPROFILE%\.gemini\antigravity-cli\settings.json` and the process/user environment. If
+     `useG1Credits` is `true`, or if direct-billing environment variables (`GEMINI_API_KEY`,
+     `GOOGLE_API_KEY`, `GOOGLE_GENAI_USE_VERTEXAI`, `ANTHROPIC_API_KEY`) are set, pulse execution
+     MUST abort immediately with state `PAUSED_PAID_BILLING_DETECTED`.
+   - **Engine-Level CLI Hard Override**: Every `agy.exe` pulse invocation MUST explicitly pass
+     `--settings "{\"useG1Credits\":false}"` and verify an active subscription via
+     `agy.exe usage --json` (`0` tokens, `status == "SUCCESS"`, target buckets present and not
+     disabled) before pulsing.
+2. **Codex Quad Fail-Closed Lock (OpenAI / ChatGPT Plus / Pro / Team / Business / Enterprise / Edu):**
+   - Block if `OPENAI_API_KEY` or `CODEX_API_KEY` is present in Process/User/Machine environment
+     (and strip both from child process environments).
+   - Inspect `%USERPROFILE%\.codex\auth.json` read-only (never reading/logging OAuth tokens, refresh
+     tokens, or email): require `auth_mode == "chatgpt"` and non-present/empty `OPENAI_API_KEY`.
+   - Query `codex app-server --stdio` (`0` tokens: `account/read` + `account/rateLimits/read`):
+     require eligible paid `planType`, `ordinaryUsageAllowed == true`, `!spendControlReached`, and
+     zero reliance on paid/unlimited credits when ordinary quota is exhausted.
+   - Pulse strictly via `codex exec --ephemeral --sandbox read-only --skip-git-repo-check --ignore-user-config --ignore-rules`
+     with allowlisted model identifiers and zero persisted session files.
 
-Furthermore, `AgyPulse` MUST verify an active Google-authenticated Antigravity subscription via
-`agy.exe usage --json` (`status == "SUCCESS"`, target `gemini-5h` and `gemini-weekly` buckets
-present, and `disabled != true`) before pulsing. When the subscription is inactive, signed out,
-exhausted, or unreachable, the engine MUST enter a passive backoff state without tight polling.
+When any provider's subscription is inactive, signed out, exhausted, or unreachable, the engine MUST
+enter a passive backoff state for that provider without blocking isolated healthy providers and
+without tight polling.
 
-### II. Minimal-Footprint 5-Hour Rolling Window & Weekly Quota Preservation
+### II. Calibrated ~1% 5-Hour Rolling Window Pulse, Verified Clock-Start & Weekly Preservation
 
-The sole purpose of the heartbeat pulse is to start a fresh 5-hour quota reset countdown
-(`reset_time = T_first_token + 5h`) as soon as an idle window becomes available, so the user
-frequently encounters a high-remaining window (`~99%+`) with an imminent reset (`1h–3h` away):
+The purpose of the heartbeat pulse is to reliably start a fresh 5-hour quota reset countdown
+(`reset_time = T_first_token + 5h`) as soon as an idle window becomes available, consuming a small,
+predictable **`~1%`** of the 5-hour bucket so the timer visibly and verifiably starts across both
+Antigravity and Codex:
 
-1. **No Redundant Pings on Active Windows**: When `agy.exe usage --json` reports that the target
-   5-hour bucket is already ticking (`remaining_fraction < 0.9999` and `reset_time > UtcNow`),
-   `AgyPulse` MUST NOT send a pulse. It MUST schedule its next evaluation deterministically for
+1. **No Redundant Pings on Active Windows**: When `0`-token telemetry reports that the target
+   5-hour bucket is already ticking (`reset_time > UtcNow` and active consumption verified),
+   `QuotaPulse` MUST NOT send a pulse. It MUST schedule its next evaluation deterministically for
    `reset_time + grace_buffer` (default `30–60s`), never running token-consuming polling loops.
-2. **Ultra-Frugal Pulse Execution & `0.5%` Hard Circuit Breaker**: A wake pulse MUST use the most
-   economical sanctioned model and flags (`--model gemini-4-hydrogen-low --effort low --mode plan --sandbox --disable-slash-commands --settings "{\"useG1Credits\":false}" --output-format json --print-timeout 45s --print "Reply only: OK"`). Expected consumption is `~0.02%–0.15%` of the 5-hour bucket. **Hard Ceiling**: a single pulse MUST NOT consume more than **`0.5%` (`0.005` fraction delta)** of the 5-hour bucket; if measured post-pulse delta exceeds `0.005`, the engine MUST trip a circuit breaker (`PAUSED_DELTA_CEILING_EXCEEDED`) and require user acknowledgement before resuming automatic pulses. *(Note: `--effort low` is authorized exclusively for this runtime 1-word heartbeat ping, never for software engineering or auditing agents under Principle VII.)*
+2. **Calibrated `~1%` Pulse & Verified Clock-Start**:
+   - Pulses target **`~1%`** of the 5-hour window so both fractional (`agy`) and integer (`codex`)
+     counters clearly register window activation and start the 5-hour countdown.
+   - Post-pulse verification MUST confirm both `reset_time > UtcNow` and measurable quota movement
+     within bounded calibrated safety limits:
+     - **Antigravity (`Gemini` / `Claude`)**: calibrated target `~1%`, hard circuit-breaker ceiling
+       configurable (default **`3.0%`**, hard cap **`5.0%`**) — replacing the legacy `0.50%` ceiling
+       that caused false lockouts at `1.01%`.
+     - **Codex (`ChatGPT Plus`)**: calibrated target `~1%` (`used_percent >= 1`), hard circuit-breaker
+       ceiling configurable (default **`3%`**, hard cap **`5%`**), with at most bounded micro-steps
+       if the first call rounds to `0%` (never exceeding the hard ceiling or looping).
+   - If measured cumulative delta exceeds the configured circuit-breaker ceiling, the engine MUST
+     trip `CircuitBreakerTripped` and require explicit user acknowledgement before resuming
+     automatic pulses for that pool. *(Note: `--effort low` / `model_reasoning_effort="low"` is
+     authorized exclusively for runtime heartbeat pulses inside the product, never for software
+     engineering or auditing agents under Principle VII.)*
 3. **Weekly Quota Reserve Floor**: Because `168h / 5h = 33.6` windows occur per week, automatic
-   pulses MUST pause whenever `gemini-weekly.remaining_fraction` is at or below a configurable
-   reserve floor (default **`0.15` / `15%`**, hard minimum **`0.05` / `5%`**) so background
-   maintenance never depletes weekly capacity needed for real engineering work.
-4. **Spotless Conversation Hygiene**: Every synthetic conversation created by a pulse
-   (`conversation_id` returned by `agy.exe --output-format json`) MUST be deleted immediately via
-   `agy.exe conversations clean -y <conversation_id>`. Orphan pulse IDs MUST be recorded in a
-   bounded local recovery list and swept on the next cycle if cleanup fails transiently.
+   pulses MUST pause whenever the provider's weekly remaining quota is at or below a configurable
+   reserve floor (default **`15%`**, hard minimum **`5%`**) so background maintenance never depletes
+   weekly capacity needed for real engineering work.
+4. **Spotless Conversation Hygiene**: Every synthetic Antigravity conversation created by a pulse
+   (`conversation_id`) MUST be deleted immediately via `agy.exe conversations clean -y <id>` (with
+   bounded orphan sweep on failure). Every Codex pulse MUST run `--ephemeral` with zero saved
+   session files.
 
-### III. Least Privilege, Local Privacy & Sanctioned Interfaces Only
+### III. Least Privilege, Decoupled User-Session Service & Sanctioned Interfaces Only
 
-- The resident process MUST run strictly as the current interactive Windows user (no `Session 0`
-  Windows Service, no `LocalSystem` privilege, and no UAC elevation required for normal operation).
-- All interactions with Antigravity MUST go exclusively through documented, sanctioned CLI
-  commands (`agy.exe usage --json`, `agy.exe --print`, `agy.exe conversations`, `agy.exe models`)
-  and documented configuration schemas (`settings.json` / `config.json` read-only inspection, or
-  user-initiated explicit edits with backup).
-- `AgyPulse` MUST NEVER read, copy, log, transmit, or mutate OAuth credentials
-  (`oauth_creds.json`), CSRF tokens, session cookies, or undocumented internal databases/protobufs,
-  and MUST NEVER bypass or manipulate platform quota limits or authentication boundaries.
+- **User-Session Headless Service (No `Session 0` / No `LocalSystem`):** Because `agy.exe` and
+  `codex` depend on per-user DPAPI/OAuth credentials (`%USERPROFILE%\.gemini`, `%USERPROFILE%\.codex`),
+  the always-on background engine (`QuotaPulse.Service.exe`, zero WinForms/GUI dependency) MUST run
+  strictly as the current interactive Windows user (supervised via user-scoped Windows Task
+  Scheduler `ONLOGON` with auto-restart on failure, never `LocalSystem` / `Session 0` and requiring
+  no UAC elevation for normal operation).
+- **Decoupled Visual-Only UI Client:** `QuotaPulse.exe` acts strictly as a visual client over
+  current-user Named Pipe IPC (`QuotaPulse.<SID>`). Closing the UI window or exiting the visual app
+  MUST NOT stop `QuotaPulse.Service.exe`; the UI MUST prominently show live service state
+  (**Activo / Corriendo** with PID & Uptime, or **Detenido**) and offer explicit Start / Stop /
+  Restart service controls.
+- **Sanctioned Interfaces & Privacy:** All provider interactions MUST go exclusively through
+  documented CLI/JSON-RPC interfaces (`agy.exe usage --json`, `agy.exe --print`, `agy.exe conversations`,
+  `codex app-server --stdio`, `codex exec --ephemeral`) and documented read-only config files.
+  `QuotaPulse` MUST NEVER read, copy, log, transmit, or mutate OAuth credentials, refresh tokens,
+  API key values, CSRF tokens, session cookies, or undocumented internal databases/protobufs.
 
 ### IV. Focus Integrity, Bounded Overhead & Power-State Resilience
 
-- **Focus & Full-Screen Integrity**: Background state transitions, quota refreshes, and pulses
-  MUST NOT open or activate a window, steal keyboard focus, force top-most z-order, or emit toast
-  / audio alerts while another application owns full-screen mode. Non-critical notifications
-  remain queued or reflected silently in the tray icon tooltip until user interaction.
+- **Focus & Full-Screen Integrity**: Background service ticks, quota refreshes, and pulses MUST NOT
+  open or activate windows, steal keyboard focus, force top-most z-order, or emit toast/audio alerts
+  while another application owns full-screen mode.
 - **Bounded Resource Footprint**: Every log, pulse ledger, and in-memory history collection MUST
-  enforce an explicit size/count cap and file rotation policy. Resident idle CPU MUST remain
-  `< 0.2%`, working set SHOULD remain `< 60 MB`, and native handles MUST NOT grow monotonically.
-- **Single-Instance & Power-State Resilience**: Resident ownership MUST be enforced via a
-  user-scoped named `Mutex` and authenticated current-user Named Pipe IPC (`AgyPulse.exe` CLI / UI
-  invocations attach to the running resident instead of spawning duplicate daemons). Process
-  management MUST validate both `PID` and `Process.StartTime`. The scheduler MUST subscribe to OS
-  power events (`PowerModes.Resume` / wall-clock UTC checks) so sleep or hibernation never causes
-  stale timer drift.
-- **Reversible Autostart**: Startup registration (user-scoped `HKCU\...\Run` or user logon
-  Scheduled Task) MUST be cleanly toggleable and 100% removable with zero residual artifacts.
+  enforce an explicit size/count cap and file rotation policy. Background service idle CPU MUST
+  remain `< 0.2%`, working set SHOULD remain `< 60 MB`, and native handles MUST NOT grow
+  monotonically.
+- **Single-Instance & Power-State Resilience**: Service ownership MUST be enforced via a user-scoped
+  named `Mutex` and authenticated current-user Named Pipe IPC (`PipeOptions.CurrentUserOnly`).
+  Process management MUST validate both `PID` and `Process.StartTime`. The scheduler MUST handle OS
+  sleep/resume (`PowerModes.Resume` / wall-clock UTC drift detection) so hibernation never leaves
+  stale timers.
+- **Reversible Autostart & Service Registration**: Task Scheduler / `HKCU\...\Run` registration MUST
+  be cleanly toggleable and 100% removable via `scripts/uninstall.ps1` with zero residual artifacts.
 
 ### V. Evidence-Based Completion, Synthetic Safety Tests & Release Truth
 
@@ -100,12 +135,11 @@ frequently encounters a high-remaining window (`~99%+`) with an imminent reset (
     candidate commit SHA.
   - `[ ] [P]`: Pending.
   - `[ ] [B]`: Blocked by an explicitly named external dependency or user decision.
-- **Mandatory Synthetic Destructive- & Billing-Path Tests**: Automated tests (`dotnet test`) MUST
-  NEVER invoke real token-consuming `agy.exe --print` calls or mutate the user's real
-  `%USERPROFILE%\.gemini` files. All 6 safety gates (`useAiCredits=true`, `useG1Credits=true`,
-  API-key env vars, inactive subscription, active `reset_time > UtcNow`, weekly floor `<= 15%`,
-  delta `> 0.5%` circuit breaker, sleep/resume clock jump, and conversation cleanup failure) MUST
-  be verified via deterministic synthetic `IAgyCliRunner` fakes and temporary sandbox directories.
+- **Mandatory Synthetic Safety Tests**: Automated tests (`dotnet test`) MUST NEVER invoke real
+  token-consuming `agy.exe --print` or `codex exec` calls or mutate real `%USERPROFILE%\.gemini` /
+  `%USERPROFILE%\.codex` files. All billing locks, calibrated pulse steps, circuit breakers,
+  sleep/resume clock jumps, service IPC health contracts, and conversation cleanup paths MUST be
+  verified via deterministic synthetic fakes and temporary `%TEMP%` sandboxes.
 
 ### VI. Single-Spec Execution Invariant & Pre-Implementation Deep Analysis
 
@@ -114,71 +148,76 @@ At any given moment, **AT MOST ONE SPEC MAY BE ACTIVELY IMPLEMENTED OR MODIFIED 
 1. **Sequential Atomic Lifecycle**: Multiple future specs may be drafted or planned in `specs/`,
    but production code changes are strictly sequential and governed by `.specify/feature.json`.
 2. **No Spec Cross-Contamination**: Agents MUST NOT mix changes from multiple specs in one turn or
-   branch. The Git branch name MUST match the active spec in `.specify/feature.json`.
+   branch.
 3. **Full Spec Closeout Gate**: Before activating the next spec in `.specify/feature.json`, the
-   active spec MUST have: (a) 100% tasks checked (or honestly marked `[B]`), (b) full `dotnet build -c Release` and `dotnet test -c Release` passing on the candidate SHA with exact counts recorded, (c) `speckit-stabilize` passing all gates, (d) an immutable reverse-chronological minute added to `docs/audit/DEVELOPMENT_LOG.md`, and (e) user-authorized feature-scoped commit.
+   active spec MUST have: (a) 100% tasks checked (or honestly marked `[B]`), (b) full
+   `dotnet build QuotaPulse.sln -c Release` and `dotnet test QuotaPulse.sln -c Release --no-build`
+   passing with exact counts recorded, (c) independent **CLI** audit verdict (`RATIFICADO`), (d)
+   `speckit-stabilize` passing all gates, (e) an immutable reverse-chronological minute prepended to
+   `docs/audit/DEVELOPMENT_LOG.md`, and (f) user-authorized feature-scoped commit.
 4. **Pre-Implementation Deep Analysis**: Before writing code, agents MUST inspect shared state,
    IPC contracts, thread-safety/timer disposal, file locking, and Windows lifecycle boundaries.
 
-### VII. 3-Pool Multi-Model Routing, CLI Execution Doctrine, Fallback & Quota Discipline
+### VII. CLI-First 3-Pool Multi-Model Routing, Fallback & Quota Discipline
 
-Development of `AgyPulse` operates under the **Three Independent Quota Pools** architecture with
-**`Gemini 4 Neon (High)`** as the default **Master Orchestrator & Disk Integrator (`Local AGY`)**:
+Development of `QuotaPulse` operates under the **Three Independent Quota Pools** architecture with
+**`Gemini 4 Neon (High)`** as the default **Master Orchestrator & Disk Integrator (`Local AGY`)**,
+and **CLI-First Multi-Agent Execution** as a binding operational rule:
 
-1. **Integrator Role Discipline (Non-Hoarding Rule)**:
+1. **CLI-First Mandatory Execution Doctrine (Anti-Drift Rule)**:
+   - **ALL independent engineering, architecture, planning, and adversarial audit delegations MUST
+     be executed through documented non-interactive CLI commands** (`agy --model <id> --mode plan --sandbox --disable-slash-commands --settings "{\"useG1Credits\":false}" --print` or
+     `codex exec -s read-only --ephemeral ...`) with prompts written to `scratch\<handoff_id>_prompt.md`
+     and outputs captured to `scratch\<handoff_id>_verdict.md`.
+   - **Prohibition on Silent Subagent Substitution**: The orchestrator MUST NOT silently replace CLI
+     multi-agent dispatch with internal `invoke_subagent(research)` when `agy` or `codex` CLI is
+     available in the workspace shell.
+   - **Permitted Narrow Uses of Internal Subagents**: `invoke_subagent` is reserved strictly for:
+     (a) platform-bound interactive tools (`browser`, `image-generator`), or (b) an explicitly
+     disclosed fallback ONLY when shell CLI execution is genuinely unavailable/broken (e.g., missing
+     binary or invalidated workspace CWD), recording the exact reason in the response and log.
+   - **Workspace Rename Hygiene**: If the workspace directory is renamed on disk while a session is
+     open, shell commands bound to the old CWD will fail; the orchestrator MUST immediately notify
+     the user to rebind/reopen the new directory before executing CLI-based specs.
+2. **Integrator Role Discipline (Non-Hoarding Rule)**:
    - `Local AGY` (`Pool B · Gemini 4 Neon (High)`) is the **sole authorized writer on disk**,
-     owning architecture integration, deterministic `.NET` builds/tests, `speckit-stabilize`,
-     canonical tracking (`ROADMAP.md`, `DEVELOPMENT_LOG.md`), and serialized `prompt.txt` updates.
-   - Delegate multi-file surveys, log analysis, and PDF/PNG inspections to isolated **`research`**
-     subagents (`Gemini 4 Hydrogen` or `Neon`); delegate UI/mockup assets to **`image-generator`**
-     or **`agent-ui-ux`**; delegate web verification (if any) to **`browser`** (`Model: "flash"`).
-2. **Three Independent Quota Pools & Verified Non-Interactive CLI Execution**:
+     owning code integration, deterministic `.NET` builds/tests, `speckit-stabilize`, canonical
+     tracking (`ROADMAP.md`, `DEVELOPMENT_LOG.md`), and serialized `prompt.txt` updates.
+3. **Three Independent Quota Pools & Exact CLI Commands**:
    - **Pool B — Antigravity Gemini 4 (`Hydrogen`, `Neon`, `Carbon`)**:
      - `Gemini 4 Neon (High)` (`Medium` only for bounded mechanical edits): Master Orchestrator &
        Disk Integrator.
-     - `Gemini 4 Hydrogen (Medium / High)`: High-speed read-only inventories and mechanical scans.
+     - `Gemini 4 Hydrogen (Medium / High)`: High-speed read-only CLI inventories and log scans.
      - `Gemini 4 Carbon (High` default; `xHigh` strictly restricted): Frontier deep-reasoning
-       architect, complex concurrency/IPC arbitration, and secondary isolated-context auditor.
-     - CLI read-only audit invocation:
-       `agy --model gemini-4-carbon-high --mode plan --sandbox --print "<prompt>"`
+       architect, complex concurrency/service/IPC arbitration, and isolated-context CLI auditor:
+       `agy --model gemini-4-carbon-high --mode plan --sandbox --disable-slash-commands --settings "{\"useG1Credits\":false}" --print (Get-Content -Raw "scratch\<id>_prompt.md")`
+   - **Pool C — Antigravity Anthropic (`Claude Opus 5.5`, `Claude Sonnet 5.5` — Separate Quota)**:
+     - Cross-family adversarial audit (`claude-opus-5-5-high`) and surgical `R2` diff verification
+       (`claude-sonnet-5-5-high`):
+       `agy --model claude-sonnet-5-5-high --mode plan --sandbox --disable-slash-commands --settings "{\"useG1Credits\":false}" --print (Get-Content -Raw "scratch\<id>_prompt.md")`
    - **Pool A — Codex CLI / ChatGPT Plus (External Dedicated Channels)**:
-     - **Canal 1 (`6.2 Astra`, `Alto`; `Muy Alto` strictly for deep security/IPC/privilege threat
-       modeling)**: Architecture review, constitutional arbitration, and release ratification.
-     - **Canal 2 (`6.2 Sol`, `Medio` / `Alto`)**: Concurrency/timer/power-resume hardening, xUnit
-       adversarial test suites, and scoped `R2` diff re-verifications.
-     - **Canal 3 (`6.2 Sol`, `Medio` / `Alto`)**: Atomic micro-task code proposals (1 module /
-       2–6 explicit files max); `Local AGY` integrates and runs full `dotnet build/test`.
-     - CLI read-only invocation:
-       `codex exec -s read-only --ephemeral -c 'model_reasoning_effort="high"' -o scratch/<handoff_id>.md -`
-   - **Pool C — Antigravity Anthropic (`Claude Sonnet 5.5`, `Claude Opus 5.5` — Separate Quota)**:
-     - Independent quota bucket from both Gemini (`Pool B`) and Codex (`Pool A`), providing true
-       **cross-family adversarial verification** (Anthropic auditing Gemini's disk integration).
-     - `Claude Opus 5.5 (High)`: Primary cross-family fallback for Canal 1 (`6.2 Astra`).
-     - `Claude Sonnet 5.5 (Medium / High)`: Primary cross-family fallback for Canal 2 (`6.2 Sol`),
-       surgical C#/WinForms diff reviews (`R2`), and documentation audits.
-     - CLI read-only invocation:
-       `agy --model claude-sonnet-5-5-high --mode plan --sandbox --print "<prompt>"` (or
-       `claude-opus-5-5-high`).
-3. **Deterministic Non-Blocking Fallback Chain & Anti-Self-Ratification**:
-   - Quota exhaustion in any single pool (`Pool A` or `Pool C`) MUST NOT stall development:
-     1. Primary audit route: `Pool A` (`Codex`) or `Pool C` (`Claude Opus/Sonnet`) — whichever
-        cross-family pool currently holds available quota in `agy usage --json` / Codex CLI.
-     2. Secondary fallback (when both external/3P pools are at `0%`): `Pool B` (`Gemini 4 Carbon`
-        `High` or `Neon` `High`) strictly inside a **fresh isolated subagent or separate CLI
-        `--mode plan` session** — NEVER self-ratifying in the same producing Integrator turn.
-   - Every audit receipt MUST record Pool, Model, Effort, Handoff ID (`GOB-YYYYMMDD-NN`), and SHA.
-4. **Unified Effort Discipline & Development Quota Checkpoint (`<= 10%` Rule)**:
+     - **Canal 1 (`gpt-6.2-astra`, `high`)**: Security/architecture review & release ratification.
+     - **Canal 2 (`gpt-6.2-sol`, `medium`/`high`)**: Concurrency/service/timer hardening & `R2` diffs.
+     - **Canal 3 (`gpt-6.2-sol`, `medium`/`high`)**: Atomic micro-task proposals (`2–6` files);
+       `Local AGY` integrates.
+     - CLI invocation:
+       `Get-Content -Raw "scratch\<id>_prompt.md" | codex exec -s read-only --ephemeral -c "model_reasoning_effort=""high""" -o "scratch\<id>_verdict.md" -`
+4. **Deterministic Non-Blocking Fallback Chain & Anti-Self-Ratification**:
+   - Never self-ratify deliverables in the same producing turn.
+   - Preflight quotas with `0` tokens (`agy usage --json` / `QuotaPulse.exe status`):
+     1. **Primary (Cross-Family CLI):** `Pool A` (`codex exec`) or `Pool C` (`agy --model claude-opus-5-5-high` / `claude-sonnet-5-5-high`) when funded.
+     2. **Secondary (Same-Platform Clean-Context CLI):** `Pool B` via CLI (`agy --model gemini-4-carbon-high --mode plan --sandbox ...`) whenever `Pool A` and `Pool C` are exhausted or below weekly floor.
+   - Every audit receipt MUST record Pool, CLI Command, Model, Effort, Handoff ID (`GOB-YYYYMMDD-NN`),
+     and SHA.
+5. **Unified Effort Discipline & Development Quota Checkpoint (`<= 10%` Rule)**:
    - For all **engineering, planning, and auditing agents**, reasoning effort `Bajo` / `Low` is
      **STRICTLY PROHIBITED**, `Muy Alto` / `xHigh` / `Max` is **STRICTLY RESTRICTED** to exclusive
      security/concurrency arbitration, and legacy/retired models (`Gemini 3.8 Flash`, `6 Luna`,
      `6.1 Terra`, series `5.6`) are **STRICTLY PROHIBITED**.
-   - **Development Quota Checkpoint**: When `agy usage --json` shows the active development pool's
-     5-hour remaining quota at **`10%` or less**, the orchestrator MUST record a clean checkpoint
-     in `prompt.txt` (verified work, pending tasks, next exact check) and refrain from starting
-     heavy multi-step builds/audits until reset or explicit user switch to an available pool.
-   - **Serialized Continuity & Mandatory Console Block**: Only `Local AGY` writes `prompt.txt`.
-     Every agent response MUST conclude with the standardized **Protocolo de Continuidad Operativa**
-     block (Canal/Pool, Modelo Sugerido, Nivel de Razonamiento, Estado de Contexto, Objetivo).
+   - At **`<= 10%` remaining 5-hour quota** in the active development pool, record a clean checkpoint
+     in `prompt.txt` and pause long operations until reset or explicit pool switch.
+   - Only `Local AGY` writes `prompt.txt`. Every agent response MUST conclude with the standardized
+     **Protocolo de Continuidad Operativa** block.
 
 ### VIII. Flow Clarity (`Mode L` / `Mode T`) & Mandatory Closeout Traceability
 
@@ -190,9 +229,8 @@ Development of `AgyPulse` operates under the **Three Independent Quota Pools** a
    constructors, generated WinForms designer files (`*.Designer.cs`), and test suites (`tests/`)
    are EXCLUDED.
 3. **Safe Ordering (`Mode L` vs `Mode T`)**: Default to `Mode L` (comments only, zero movement on
-   existing delicate lifecycle/IPC/WinForms handle code). `Mode T` (public entrypoints top,
-   private helpers below) is allowed in newly authored files or explicitly audited scopes with zero
-   behavioral drift.
+   existing delicate lifecycle/IPC/WinForms handle code). `Mode T` is allowed in newly authored
+   files or explicitly audited scopes with zero behavioral drift.
 4. **Mandatory Automatic Closeout Minute**: At the end of EVERY spec closeout (reconciled with
    `speckit-stabilize`), the orchestrator MUST prepend one concise reverse-chronological entry
    immediately below the header of `docs/audit/DEVELOPMENT_LOG.md`, never editing prior history.
@@ -208,4 +246,4 @@ Git auto-commits and auto-pushes are strictly disabled; commits are feature-scop
 explicit user authorization. Constitutional amendments require a Sync Impact Report, dependent
 skill/template review, and Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-14
+**Version**: 1.2.0 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-15

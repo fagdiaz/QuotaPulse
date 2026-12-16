@@ -8,18 +8,30 @@ using QuotaPulse.Core.Storage;
 
 namespace QuotaPulse.Core.Ipc;
 
+public sealed record ServiceHealthInfo(
+    bool IsRunning,
+    int? Pid,
+    DateTimeOffset? StartedAtUtc,
+    long UptimeSeconds,
+    string Version,
+    string? ExecutablePath,
+    DateTimeOffset? NextScheduledCheckUtc,
+    bool AutostartEnabled);
+
 public sealed record IpcRequest(
     string Command,
     int? PauseMinutes = null,
     bool? ResetCircuitBreaker = null,
-    PoolTarget Target = PoolTarget.All);
+    PoolTarget Target = PoolTarget.All,
+    QuotaPulseConfig? UpdatedConfig = null);
 
 public sealed record IpcResponse(
     bool Success,
     string Message,
     QuotaPulseState? State = null,
     QuotaPulseConfig? Config = null,
-    int? ResidentPid = null);
+    int? ResidentPid = null,
+    ServiceHealthInfo? ServiceHealth = null);
 
 public static class IpcPipeName
 {
@@ -37,7 +49,7 @@ public static class IpcPipeName
         return $"QuotaPulse.{safeSid}";
     }
 
-    // Identidad Windows actual -> deriva nombre de Mutex local -> impide residentes duplicados
+    // Identidad Windows actual -> deriva nombre de Mutex local -> impide servicios duplicados
     public static string MutexForCurrentUser(string? overrideName = null)
     {
         if (!string.IsNullOrWhiteSpace(overrideName))
@@ -46,6 +58,17 @@ public static class IpcPipeName
         }
 
         return $@"Local\{ForCurrentUser()}.ResidentMutex";
+    }
+
+    // Identidad Windows actual -> deriva Mutex separado para ventana visual -> no bloquea el servicio
+    public static string UiMutexForCurrentUser(string? overrideName = null)
+    {
+        if (!string.IsNullOrWhiteSpace(overrideName))
+        {
+            return overrideName.Trim();
+        }
+
+        return $@"Local\{ForCurrentUser()}.UiMutex";
     }
 }
 

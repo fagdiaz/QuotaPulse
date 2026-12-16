@@ -1,6 +1,8 @@
 using QuotaPulse.App.Tray;
+using QuotaPulse.Core.Autostart;
 using QuotaPulse.Core.Billing;
 using QuotaPulse.Core.Cli;
+using QuotaPulse.Core.Ipc;
 using QuotaPulse.Core.Quota;
 using QuotaPulse.Core.Storage;
 
@@ -20,7 +22,14 @@ public sealed class ControlCenterForm : Form
     private readonly Label _sidebarClaudePill;
     private readonly Label _sidebarCodexPill;
     private readonly Label _sidebarPlansLabel;
+    private readonly Label _sidebarServicePill;
     private readonly Label _sidebarShieldBadge;
+
+    private readonly Panel _serviceStatusBanner;
+    private readonly Label _serviceStatusLabel;
+    private readonly Button _btnStartService;
+    private readonly Button _btnRestartService;
+    private readonly Button _btnStopService;
 
     private readonly Label _radarHeadline;
     private readonly Label _radarSubtitle;
@@ -44,6 +53,8 @@ public sealed class ControlCenterForm : Form
     private readonly CheckBox _chkNotifications;
     private readonly CheckBox _chkSchedule;
     private readonly NumericUpDown _numWeeklyFloor;
+    private readonly NumericUpDown _numTargetPulsePct;
+    private readonly NumericUpDown _numBreakerMaxPct;
     private readonly NumericUpDown _numStartHour;
     private readonly NumericUpDown _numEndHour;
     private readonly DataGridView _ledgerGrid;
@@ -60,17 +71,23 @@ public sealed class ControlCenterForm : Form
     public event Func<int, Task>? PauseClicked;
     public event Func<Task>? ResumeClicked;
     public event Func<QuotaPulseConfig, bool, Task>? SaveSettingsClicked;
+    public event Func<Task>? StartServiceClicked;
+    public event Func<Task>? StopServiceClicked;
+    public event Func<Task>? RestartServiceClicked;
 
     public int ViewCount => _views.Count;
     public PoolClockCard GeminiClockCard => _geminiClockCard;
     public PoolClockCard ClaudeClockCard => _claudeClockCard;
     public PoolClockCard CodexClockCard => _codexClockCard;
+    public string ServiceStatusText => _serviceStatusLabel.Text;
+    public bool IsStartServiceButtonEnabled => _btnStartService.Enabled;
+    public bool IsStopServiceButtonEnabled => _btnStopService.Enabled;
 
     public ControlCenterForm(IAgyCliRunner? cliRunner = null)
     {
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
-        Text = "QuotaPulse v2.0 — Centro de Control Multi-Proveedor (Gemini · Claude · Codex)";
+        Text = "QuotaPulse v2.1 — Centro de Control Visual (Servicio Independiente)";
         Size = new Size(1240, 760);
         MinimumSize = new Size(980, 640);
         StartPosition = FormStartPosition.CenterScreen;
@@ -113,7 +130,7 @@ public sealed class ControlCenterForm : Form
         };
         var brandVersion = new Label
         {
-            Text = "v2.0 · Multi-Provider Keeper",
+            Text = "v2.1 · Cliente Visual IPC",
             Font = DarkTheme.FontSmall,
             ForeColor = DarkTheme.AccentCyan,
             AutoSize = true,
@@ -134,18 +151,28 @@ public sealed class ControlCenterForm : Form
         var livePillsPanel = new RoundedCardPanel
         {
             Dock = DockStyle.Bottom,
-            Height = 166,
+            Height = 190,
             FillColor = Color.FromArgb(18, 27, 46),
             BorderColor = DarkTheme.BorderSubtle,
             Padding = new Padding(10)
         };
         var pillsTitle = new Label
         {
-            Text = "PLANES & CUOTAS EN VIVO",
+            Text = "SERVICIO & CUOTAS EN VIVO",
             Dock = DockStyle.Top,
             Height = 18,
             Font = DarkTheme.FontSmall,
             ForeColor = DarkTheme.TextMuted,
+            BackColor = Color.FromArgb(18, 27, 46)
+        };
+        _sidebarServicePill = new Label
+        {
+            Text = "● Servicio: verificando...",
+            Dock = DockStyle.Top,
+            Height = 22,
+            AutoEllipsis = true,
+            Font = DarkTheme.FontSmall,
+            ForeColor = DarkTheme.AccentAmber,
             BackColor = Color.FromArgb(18, 27, 46)
         };
         _sidebarPlansLabel = new Label
@@ -203,6 +230,7 @@ public sealed class ControlCenterForm : Form
         livePillsPanel.Controls.Add(_sidebarClaudePill);
         livePillsPanel.Controls.Add(_sidebarGeminiPill);
         livePillsPanel.Controls.Add(_sidebarPlansLabel);
+        livePillsPanel.Controls.Add(_sidebarServicePill);
         livePillsPanel.Controls.Add(pillsTitle);
 
         sidebar.Controls.Add(livePillsPanel);
@@ -229,9 +257,74 @@ public sealed class ControlCenterForm : Form
         };
         _toastBar.Controls.Add(_toastLabel);
 
+        // --- BANNER PERMANENTE DE ESTADO DEL SERVICIO HEADLESS ---
+        _serviceStatusBanner = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = 44,
+            BackColor = Color.FromArgb(24, 34, 54),
+            Padding = new Padding(14, 6, 12, 6)
+        };
+        var serviceBtnFlow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Right,
+            AutoSize = true,
+            WrapContents = false,
+            BackColor = Color.Transparent,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        _btnStartService = DarkTheme.CreateActionButton("Iniciar Servicio", DarkTheme.AccentGreen, 118);
+        _btnStartService.Height = 30;
+        _btnStartService.Margin = new Padding(6, 1, 0, 0);
+        _btnStartService.Click += async (_, _) =>
+        {
+            if (StartServiceClicked is not null)
+            {
+                var ok = await InvokeAsync(StartServiceClicked);
+                ShowToast(ok ? "Servicio QuotaPulse iniciado y activo." : "No se pudo iniciar el servicio QuotaPulse.");
+            }
+        };
+        _btnRestartService = DarkTheme.CreateActionButton("Reiniciar", DarkTheme.AccentBlue, 90);
+        _btnRestartService.Height = 30;
+        _btnRestartService.Margin = new Padding(6, 1, 0, 0);
+        _btnRestartService.Click += async (_, _) =>
+        {
+            if (RestartServiceClicked is not null)
+            {
+                var ok = await InvokeAsync(RestartServiceClicked);
+                ShowToast(ok ? "Servicio QuotaPulse reiniciado." : "No se pudo reiniciar el servicio QuotaPulse.");
+            }
+        };
+        _btnStopService = DarkTheme.CreateActionButton("Detener", DarkTheme.AccentRed, 86);
+        _btnStopService.Height = 30;
+        _btnStopService.Margin = new Padding(6, 1, 0, 0);
+        _btnStopService.Click += async (_, _) =>
+        {
+            if (StopServiceClicked is not null)
+            {
+                var ok = await InvokeAsync(StopServiceClicked);
+                ShowToast(ok ? "Servicio QuotaPulse detenido." : "No se pudo detener el servicio QuotaPulse.");
+            }
+        };
+        serviceBtnFlow.Controls.AddRange([_btnStartService, _btnRestartService, _btnStopService]);
+
+        _serviceStatusLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            ForeColor = DarkTheme.AccentAmber,
+            Font = DarkTheme.FontSubheading,
+            TextAlign = ContentAlignment.MiddleLeft,
+            AutoEllipsis = true,
+            Text = "● SERVICIO: consultando estado del motor en segundo plano..."
+        };
+        _serviceStatusBanner.Controls.Add(_serviceStatusLabel);
+        _serviceStatusBanner.Controls.Add(serviceBtnFlow);
+
         _contentHost = new Panel { Dock = DockStyle.Fill, BackColor = DarkTheme.BgWindow };
         rightArea.Controls.Add(_contentHost);
         rightArea.Controls.Add(_toastBar);
+        rightArea.Controls.Add(_serviceStatusBanner);
 
         // --- VISTA 1: DASHBOARD & RELOJES EN VIVO (GEMINI + CLAUDE + CODEX) ---
         var viewDashboard = new Panel
@@ -451,7 +544,7 @@ public sealed class ControlCenterForm : Form
         _chkGeminiPool = new CheckBox { Text = "Auto Gemini", AutoSize = true, Margin = new Padding(0, 4, 14, 4), ForeColor = DarkTheme.AccentGreen, BackColor = DarkTheme.BgCard };
         _chkClaudePool = new CheckBox { Text = "Auto Claude", AutoSize = true, Margin = new Padding(0, 4, 14, 4), ForeColor = DarkTheme.AccentViolet, BackColor = DarkTheme.BgCard };
         _chkCodexPool = new CheckBox { Text = "Auto Codex (Plus)", AutoSize = true, Margin = new Padding(0, 4, 14, 4), ForeColor = DarkTheme.AccentCyan, BackColor = DarkTheme.BgCard };
-        _chkAutostart = new CheckBox { Text = "Iniciar con Windows (HKCU)", AutoSize = true, Margin = new Padding(0, 4, 8, 4), ForeColor = DarkTheme.TextPrimary, BackColor = DarkTheme.BgCard };
+        _chkAutostart = new CheckBox { Text = "Iniciar servicio con Windows", AutoSize = true, Margin = new Padding(0, 4, 8, 4), ForeColor = DarkTheme.TextPrimary, BackColor = DarkTheme.BgCard };
         cfgRow1.Controls.AddRange([_chkAutoPulse, _chkGeminiPool, _chkClaudePool, _chkCodexPool, _chkAutostart]);
 
         var cfgRow2 = new FlowLayoutPanel
@@ -464,13 +557,19 @@ public sealed class ControlCenterForm : Form
         };
         _chkNotifications = new CheckBox { Text = "Alertas (respeta full-screen)", AutoSize = true, Margin = new Padding(0, 6, 14, 4), ForeColor = DarkTheme.TextPrimary, BackColor = DarkTheme.BgCard };
         var lblFloor = new Label { Text = "Piso semanal (%):", AutoSize = true, Margin = new Padding(0, 7, 6, 4), ForeColor = DarkTheme.TextMuted, BackColor = DarkTheme.BgCard };
-        _numWeeklyFloor = new NumericUpDown { Minimum = 5, Maximum = 80, Value = 15, Width = 58, Margin = new Padding(0, 3, 14, 4), BackColor = DarkTheme.BgInput, ForeColor = DarkTheme.TextPrimary };
+        _numWeeklyFloor = new NumericUpDown { Minimum = 5, Maximum = 80, Value = 15, Width = 54, Margin = new Padding(0, 3, 12, 4), BackColor = DarkTheme.BgInput, ForeColor = DarkTheme.TextPrimary };
+
+        var lblTarget = new Label { Text = "Pulso 5h (%):", AutoSize = true, Margin = new Padding(0, 7, 6, 4), ForeColor = DarkTheme.AccentCyan, BackColor = DarkTheme.BgCard };
+        _numTargetPulsePct = new NumericUpDown { Minimum = 0.5M, Maximum = 2.5M, DecimalPlaces = 1, Increment = 0.5M, Value = 1.0M, Width = 56, Margin = new Padding(0, 3, 12, 4), BackColor = DarkTheme.BgInput, ForeColor = DarkTheme.TextPrimary };
+
+        var lblBreaker = new Label { Text = "Techo disyuntor (%):", AutoSize = true, Margin = new Padding(0, 7, 6, 4), ForeColor = DarkTheme.TextMuted, BackColor = DarkTheme.BgCard };
+        _numBreakerMaxPct = new NumericUpDown { Minimum = 1.5M, Maximum = 5.0M, DecimalPlaces = 1, Increment = 0.5M, Value = 3.0M, Width = 56, Margin = new Padding(0, 3, 12, 4), BackColor = DarkTheme.BgInput, ForeColor = DarkTheme.TextPrimary };
 
         _chkSchedule = new CheckBox { Text = "Solo franja local:", AutoSize = true, Margin = new Padding(0, 6, 6, 4), ForeColor = DarkTheme.TextPrimary, BackColor = DarkTheme.BgCard };
         _numStartHour = new NumericUpDown { Minimum = 0, Maximum = 23, Value = 7, Width = 50, Margin = new Padding(0, 3, 6, 4), BackColor = DarkTheme.BgInput, ForeColor = DarkTheme.TextPrimary };
         var lblTo = new Label { Text = "a", AutoSize = true, Margin = new Padding(0, 7, 6, 4), ForeColor = DarkTheme.TextMuted, BackColor = DarkTheme.BgCard };
         _numEndHour = new NumericUpDown { Minimum = 0, Maximum = 23, Value = 23, Width = 50, Margin = new Padding(0, 3, 8, 4), BackColor = DarkTheme.BgInput, ForeColor = DarkTheme.TextPrimary };
-        cfgRow2.Controls.AddRange([_chkNotifications, lblFloor, _numWeeklyFloor, _chkSchedule, _numStartHour, lblTo, _numEndHour]);
+        cfgRow2.Controls.AddRange([_chkNotifications, lblFloor, _numWeeklyFloor, lblTarget, _numTargetPulsePct, lblBreaker, _numBreakerMaxPct, _chkSchedule, _numStartHour, lblTo, _numEndHour]);
 
         var cfgRow3 = new FlowLayoutPanel
         {
@@ -491,6 +590,10 @@ public sealed class ControlCenterForm : Form
                 CodexPoolEnabled = _chkCodexPool.Checked,
                 NotificationsEnabled = _chkNotifications.Checked,
                 WeeklyReserveFloor = (double)_numWeeklyFloor.Value / 100.0,
+                TargetPulseFraction = (double)_numTargetPulsePct.Value / 100.0,
+                MaxAllowedDeltaFraction = (double)_numBreakerMaxPct.Value / 100.0,
+                CodexTargetPulsePercent = Math.Clamp((int)Math.Round(_numTargetPulsePct.Value), 1, 3),
+                CodexMaxAllowedDeltaPercent = Math.Clamp((int)Math.Ceiling(_numBreakerMaxPct.Value), 2, 5),
                 UseActiveSchedule = _chkSchedule.Checked,
                 ActiveStartHourLocal = (int)_numStartHour.Value,
                 ActiveEndHourLocal = (int)_numEndHour.Value
@@ -585,14 +688,15 @@ public sealed class ControlCenterForm : Form
         HandleCreated += (_, _) => DarkTheme.ApplyDarkTitleBar(this);
     }
 
-    // Estado multi-proveedor, configuración y ledger -> hidrata 3 relojes, planes activos y escudos -> vista actualizada
+    // Estado multi-proveedor, salud del servicio y ledger -> hidrata banner, relojes y escudos -> vista actualizada
     public void BindData(
         QuotaPulseState state,
         QuotaPulseConfig config,
         BillingProbeSnapshot probe,
         IReadOnlyList<PulseLedgerEntry> recentLedger,
         bool autostartEnabled,
-        CodexBillingProbeSnapshot? codexProbe = null)
+        CodexBillingProbeSnapshot? codexProbe = null,
+        ServiceHealthInfo? serviceHealth = null)
     {
         if (IsDisposed)
         {
@@ -601,6 +705,7 @@ public sealed class ControlCenterForm : Form
 
         _latestState = state;
         _latestConfig = config;
+        UpdateServiceStatusBanner(serviceHealth);
 
         _chkAutoPulse.Checked = config.AutoPulseEnabled;
         _chkGeminiPool.Checked = config.GeminiPoolEnabled;
@@ -610,6 +715,8 @@ public sealed class ControlCenterForm : Form
         _chkNotifications.Checked = config.NotificationsEnabled;
         _chkSchedule.Checked = config.UseActiveSchedule;
         _numWeeklyFloor.Value = Math.Clamp((decimal)Math.Round(config.WeeklyReserveFloor * 100.0), 5, 80);
+        _numTargetPulsePct.Value = Math.Clamp((decimal)Math.Round(config.TargetPulseFraction * 100.0, 1), 0.5M, 2.5M);
+        _numBreakerMaxPct.Value = Math.Clamp((decimal)Math.Round(config.MaxAllowedDeltaFraction * 100.0, 1), 1.5M, 5.0M);
         _numStartHour.Value = Math.Clamp(config.ActiveStartHourLocal, 0, 23);
         _numEndHour.Value = Math.Clamp(config.ActiveEndHourLocal, 0, 23);
 
@@ -629,6 +736,50 @@ public sealed class ControlCenterForm : Form
                 item.TotalTokens?.ToString() ?? "-",
                 item.CleanupSucceeded.HasValue ? (item.CleanupSucceeded.Value ? "OK" : "Cola") : "-",
                 item.Message);
+        }
+    }
+
+    // Estado del servicio headless -> actualiza banner superior, píldora lateral y botones -> feedback claro
+    public void UpdateServiceStatusBanner(ServiceHealthInfo? health)
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        if (health is { IsRunning: true })
+        {
+            var uptime = ServiceLifecycleManager.FormatUptime(health.UptimeSeconds);
+            _serviceStatusBanner.BackColor = Color.FromArgb(14, 48, 36);
+            _serviceStatusLabel.ForeColor = DarkTheme.AccentGreen;
+            _serviceStatusLabel.Text = $"● SERVICIO ACTIVO · Corriendo (PID {health.Pid} · Uptime {uptime} · v{health.Version})";
+            _sidebarServicePill.ForeColor = DarkTheme.AccentGreen;
+            _sidebarServicePill.Text = $"● Servicio: ACTIVO (PID {health.Pid})";
+            _btnStartService.Enabled = false;
+            _btnRestartService.Enabled = true;
+            _btnStopService.Enabled = true;
+        }
+        else if (health is { IsRunning: false })
+        {
+            _serviceStatusBanner.BackColor = Color.FromArgb(68, 22, 28);
+            _serviceStatusLabel.ForeColor = DarkTheme.AccentRed;
+            _serviceStatusLabel.Text = "● SERVICIO DETENIDO · Pulsos automáticos inactivos (pulsá Iniciar Servicio)";
+            _sidebarServicePill.ForeColor = DarkTheme.AccentRed;
+            _sidebarServicePill.Text = "● Servicio: DETENIDO";
+            _btnStartService.Enabled = true;
+            _btnRestartService.Enabled = false;
+            _btnStopService.Enabled = false;
+        }
+        else
+        {
+            _serviceStatusBanner.BackColor = Color.FromArgb(24, 34, 54);
+            _serviceStatusLabel.ForeColor = DarkTheme.AccentAmber;
+            _serviceStatusLabel.Text = "● SERVICIO: sin reporte IPC aún (modo solo lectura local)";
+            _sidebarServicePill.ForeColor = DarkTheme.AccentAmber;
+            _sidebarServicePill.Text = "● Servicio: conectando...";
+            _btnStartService.Enabled = true;
+            _btnRestartService.Enabled = false;
+            _btnStopService.Enabled = false;
         }
     }
 

@@ -1,15 +1,14 @@
-# Estado de Continuidad y Handoff Operativo — QuotaPulse (`v2.0.0`, 2026-12-14)
+# Estado de Continuidad y Handoff Operativo — QuotaPulse (`v2.1.0`, 2026-12-15)
 
-- **Handoff ID:** `GOB-20261214-09`
-- **Repositorio remoto:** `https://github.com/fagdiaz/QuotaPulse.git` *(renombrado y verificado vía `gh` + `git ls-remote`)*
-- **Repositorio local:** `F:\08 - Desarrollo\AgyPulse` *(listo para renombrar a `F:\08 - Desarrollo\QuotaPulse` tras commit/push y cierre del workspace en Antigravity)*
-- **Estado del Portafolio (`docs/project_docs/ROADMAP.md`):** **`9 / 9` hitos cerrados (`100 %`)** — `v2.0.0` (**QuotaPulse**: rebrand integral + Multi-Proveedor **Antigravity Gemini/Claude + Codex ChatGPT Plus**, detección y visualización de planes activos, Cuádruple Candado fail-closed Codex + Triple Candado AGY, dashboard 3-Pool DPI-safe e ícono tri-arco `QuotaPulse.ico`).
+- **Handoff ID:** `GOB-20261215-03`
+- **Repositorio remoto:** `https://github.com/fagdiaz/QuotaPulse.git` (`master`, último tag pusheado `v2.0.0`; `v2.1.0` listo en árbol local limpio pendiente de autorización para commit/push)
+- **Repositorio local:** `F:\08 - Desarrollo\QuotaPulse`
+- **Constitución vigente:** `v1.2.0` (`.specify/memory/constitution.md`) — Doctrina **CLI-First obligatoria** para agentes independientes, **pulso calibrado `~1 %`** con verificación real de reloj 5h y **servicio headless desacoplado + app visual pura**.
+- **Estado del Portafolio (`docs/project_docs/ROADMAP.md`):** **`11 / 11` hitos cerrados (`100.0 %`)** — `Spec 009` (`GOB-20261215-S009-R2` `RATIFICADO`) y `Spec 010` (`GOB-20261215-S010-R2` `RATIFICADO`).
 - **Baseline Verificada:**
-  - `dotnet build QuotaPulse.sln -c Release`: **PASS (`0` warnings, `0` errors)** (`Version 2.0.0`).
-  - `dotnet test QuotaPulse.sln -c Release --no-build`: **`41 / 41` PASS** (`0` failed, `0` skipped, `0` tokens reales).
-  - Auditoría Adversarial Independiente (`GOB-20261214-09-AUDIT` + `R2`): **`RATIFICADO`** (`9 / 9` hallazgos `P0-01`, `P1-01..04`, `P2-01..04` remediados y verificados).
+  - `dotnet build QuotaPulse.sln -c Release`: **PASS (`0` warnings, `0` errors)** (`Version 2.1.0`).
+  - `dotnet test QuotaPulse.sln -c Release --no-build`: **`54 / 54` PASS** (`0` failed, `0` skipped, `0` tokens reales).
   - `speckit-stabilize`: **`7 / 7` PASS**.
-  - Instalado en ruta estable: `%LOCALAPPDATA%\QuotaPulse\bin\QuotaPulse.exe` + acceso directo con ícono tri-arco en Menú Inicio (`QuotaPulse.lnk`) + `HKCU\...\Run\QuotaPulse` (instalación heredada `AgyPulse` removida limpiamente).
+  - Instalado y activo en `%LOCALAPPDATA%\QuotaPulse\bin\`: `QuotaPulse.Service.exe` (servicio headless supervisado por Tarea Programada `QuotaPulseService` `ONLOGON` + `HKCU\...\Run`) y `QuotaPulse.exe` (cliente visual puro en Menú Inicio `QuotaPulse.lnk`).
 - **Próximo paso pendiente de orden del usuario:**
-  1. Autorizar `git commit` + tag `v2.0.0` + `git push` hacia `https://github.com/fagdiaz/QuotaPulse.git`.
-  2. Cerrar el workspace en Antigravity, renombrar la carpeta `F:\08 - Desarrollo\AgyPulse` -> `F:\08 - Desarrollo\QuotaPulse` y reabrirla como `QuotaPulse` en Antigravity.
+  - Autorizar `git commit` + tag `v2.1.0` + `git push origin master --tags` hacia `https://github.com/fagdiaz/QuotaPulse.git`.

@@ -1,9 +1,9 @@
 # Roadmap Oficial — QuotaPulse
 
 **Única fuente canónica de avance, prioridades y compuertas de cierre.**
-**Última actualización:** `2026-12-14` (`GOB-20261214-09`)
+**Última actualización:** `2026-12-15` (`GOB-20261215-01`)
 
-Leyenda de estados (Constitución `v1.0.0` §V):
+Leyenda de estados (Constitución `v1.2.0` §V):
 - `[x] [V]` Verificado en runtime / entorno real sobre el corte identificado.
 - `[x] [I]` Implementado con compilación Release y pruebas automatizadas aisladas.
 - `[ ] [P]` Pendiente (planificado en orden secuencial bajo Single-Spec §VI).
@@ -24,9 +24,11 @@ Leyenda de estados (Constitución `v1.0.0` §V):
 | **Spec 006** | `006-dual-pool-claude-pulse-icon-and-ui-overhaul` | `[x] [V]` | `HIGH` | Ícono `AgyPulse.ico`, motor Dual-Pool (`Gemini + Claude` con desbloqueo semanal automático y disyuntores independientes), UI oscura moderna con barra lateral, menú de bandeja oscuro y relojes en vivo `5h` + `Semanal` (`31/31`) |
 | **Spec 007** | `007-rebrand-quotapulse-and-multiprovider-core` | `[x] [V]` | `MEDIUM` | Rebranding integral a **`QuotaPulse`** (`QuotaPulse.sln`, `QuotaPulse.Core/App/Tests`, `QuotaPulse.ico` tri-arco, migración segura desde `%LOCALAPPDATA%\AgyPulse`, Named Pipe/Mutex/HKCU Run, Constitución `v1.1.0`) + contratos Multi-Proveedor (`ProviderKind`, `ProviderPlanInfo`, `PoolTarget.Codex`) (`34/34`) |
 | **Spec 008** | `008-codex-plus-provider-and-plan-telemetry` | `[x] [V]` | `HIGH` | Proveedor **Codex (ChatGPT Plus/Pro)** vía `codex app-server --stdio`, Cuádruple Candado fail-closed (`OPENAI_API_KEY`/`CODEX_API_KEY`, `auth.json`, `planType`, `ordinaryUsageAllowed`/`credits`), pulso `--ephemeral`, detección y visualización de planes activos (`Antigravity Pro` + `ChatGPT Plus`), UI 3-Pool DPI-safe + bandeja tri-arco y auditoría independiente `GOB-20261214-09-AUDIT` + `R2` `RATIFICADO` (`41/41`) |
+| **Spec 009** | `009-calibrated-1pct-pulse-and-reset-verification` | `[x] [V]` | `HIGH` | Pulso calibrado `~1 %` de la ventana de 5h (Antigravity + Codex) con verificación real post-pulso de arranque del reloj `5h`, techo de disyuntor calibrado (`3.0 %` AGY / `3 %–5 %` Codex), cero créditos pagos y auditoría CLI independiente `GOB-20261215-S009-R2` `RATIFICADO` (`50/50`) |
+| **Spec 010** | `010-headless-background-service-and-ui-client-split` | `[x] [V]` | `HIGH` | Desacoplamiento físico en **`QuotaPulse.Service.exe`** (servicio headless 24/7 en sesión de usuario supervisado vía Task Scheduler `ONLOGON` con auto-reinicio, sin WinForms) + **`QuotaPulse.exe`** (app visual pura cliente IPC con banner `SERVICIO ACTIVO/DETENIDO`, PID, Uptime y botones Iniciar/Reiniciar/Detener) y auditoría CLI `GOB-20261215-S010-R2` `RATIFICADO` (`54/54`) |
 
-**Avance global del portafolio:** `9 / 9` hitos cerrados (`100.0 %`).
-**Puntero activo en `.specify/feature.json`:** `specs/008-codex-plus-provider-and-plan-telemetry` *(cerrada, auditada `R2 RATIFICADO`, estabilizada `7/7 PASS` y publicada como `v2.0.0`)*.
+**Avance global del portafolio:** `11 / 11` hitos cerrados (`100.0 %`).
+**Puntero activo en `.specify/feature.json`:** `specs/010-headless-background-service-and-ui-client-split` *(cerrada, auditada `R2 RATIFICADO`, estabilizada `7/7 PASS`, publicada como `v2.1.0` y verificada en runtime real)*.
 
 ---
 

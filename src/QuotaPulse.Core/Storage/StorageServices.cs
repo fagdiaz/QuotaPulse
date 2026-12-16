@@ -9,8 +9,11 @@ namespace QuotaPulse.Core.Storage;
 public sealed record QuotaPulseConfig
 {
     public const double HardMinWeeklyReserveFloor = 0.05;
-    public const double HardMaxDeltaFraction = 0.005;
+    public const double HardMinTargetPulseFraction = 0.001;
+    public const double HardMaxTargetPulseFraction = 0.025;
+    public const double HardMaxDeltaFraction = 0.05;
     public const int HardMaxCodexDeltaPercent = 5;
+    public const int HardMaxCalibrationSteps = 3;
     public const string DefaultCodexPulseModel = "gpt-6.2-sol";
 
     public bool AutoPulseEnabled { get; init; } = true;
@@ -18,8 +21,12 @@ public sealed record QuotaPulseConfig
     public bool ClaudePoolEnabled { get; init; } = true;
     public bool CodexPoolEnabled { get; init; } = true;
     public double WeeklyReserveFloor { get; init; } = 0.15;
-    public double MaxAllowedDeltaFraction { get; init; } = 0.005;
-    public int CodexMaxAllowedDeltaPercent { get; init; } = 2;
+    public double TargetPulseFraction { get; init; } = 0.01;
+    public double MaxAllowedDeltaFraction { get; init; } = 0.03;
+    public int CodexTargetPulsePercent { get; init; } = 1;
+    public int CodexMaxAllowedDeltaPercent { get; init; } = 3;
+    public int MaxCalibrationStepsPerPulse { get; init; } = 3;
+    public int PostPulseSettleDelayMs { get; init; } = 3000;
     public int GraceBufferSeconds { get; init; } = 35;
     public string PulseModelId { get; init; } = Cli.AgyCommandBuilder.DefaultPulseModel;
     public string GeminiPulseModelId { get; init; } = Cli.AgyCommandBuilder.DefaultPulseModel;
@@ -74,11 +81,20 @@ public sealed record QuotaPulseConfig
             ? "Antigravity Pro"
             : AntigravityPlanFallbackLabel.Trim();
 
+        var clampedTarget = Math.Clamp(TargetPulseFraction, HardMinTargetPulseFraction, HardMaxTargetPulseFraction);
+        var minSafeCeiling = Math.Max(0.01, clampedTarget + 0.005);
+        var clampedCodexTarget = Math.Clamp(CodexTargetPulsePercent, 1, 3);
+        var minSafeCodexCeiling = Math.Max(2, clampedCodexTarget + 1);
+
         return this with
         {
             WeeklyReserveFloor = Math.Clamp(WeeklyReserveFloor, HardMinWeeklyReserveFloor, 0.90),
-            MaxAllowedDeltaFraction = Math.Clamp(MaxAllowedDeltaFraction, 0.0005, HardMaxDeltaFraction),
-            CodexMaxAllowedDeltaPercent = Math.Clamp(CodexMaxAllowedDeltaPercent, 1, HardMaxCodexDeltaPercent),
+            TargetPulseFraction = clampedTarget,
+            MaxAllowedDeltaFraction = Math.Clamp(MaxAllowedDeltaFraction, minSafeCeiling, HardMaxDeltaFraction),
+            CodexTargetPulsePercent = clampedCodexTarget,
+            CodexMaxAllowedDeltaPercent = Math.Clamp(CodexMaxAllowedDeltaPercent, minSafeCodexCeiling, HardMaxCodexDeltaPercent),
+            MaxCalibrationStepsPerPulse = Math.Clamp(MaxCalibrationStepsPerPulse, 1, HardMaxCalibrationSteps),
+            PostPulseSettleDelayMs = Math.Clamp(PostPulseSettleDelayMs, 0, 10_000),
             GraceBufferSeconds = Math.Clamp(GraceBufferSeconds, 10, 300),
             PulseTimeoutSeconds = Math.Clamp(PulseTimeoutSeconds, 10, 120),
             ActiveStartHourLocal = Math.Clamp(ActiveStartHourLocal, 0, 23),

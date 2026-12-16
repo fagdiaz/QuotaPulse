@@ -53,9 +53,9 @@ public sealed class TrayHudController : IDisposable
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(openItem);
         _menu.Items.Add(new ToolStripMenuItem("Refrescar cuotas ahora (0 tokens)", null, (_, _) => RefreshRequested?.Invoke(this, EventArgs.Empty)));
-        _menu.Items.Add(new ToolStripMenuItem("Forzar pulso Gemini (<= 0.5%)", null, (_, _) => ForcePulseRequested?.Invoke(this, PoolTarget.Gemini)));
-        _menu.Items.Add(new ToolStripMenuItem("Forzar pulso Claude (<= 0.5%)", null, (_, _) => ForcePulseRequested?.Invoke(this, PoolTarget.Claude)));
-        _menu.Items.Add(new ToolStripMenuItem("Forzar pulso Codex (<= 2%)", null, (_, _) => ForcePulseRequested?.Invoke(this, PoolTarget.Codex)));
+        _menu.Items.Add(new ToolStripMenuItem("Forzar pulso Gemini (~1%)", null, (_, _) => ForcePulseRequested?.Invoke(this, PoolTarget.Gemini)));
+        _menu.Items.Add(new ToolStripMenuItem("Forzar pulso Claude (~1%)", null, (_, _) => ForcePulseRequested?.Invoke(this, PoolTarget.Claude)));
+        _menu.Items.Add(new ToolStripMenuItem("Forzar pulso Codex (~1%)", null, (_, _) => ForcePulseRequested?.Invoke(this, PoolTarget.Codex)));
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(new ToolStripMenuItem("Pausar 1 hora", null, (_, _) => PauseMinutesRequested?.Invoke(this, 60)));
         _menu.Items.Add(new ToolStripMenuItem("Pausar 5 horas", null, (_, _) => PauseMinutesRequested?.Invoke(this, 300)));

@@ -67,7 +67,7 @@ public sealed class DualPoolClaudeAndUiOverhaulTests
         runner.EnqueueSuccess(BuildDualPoolUsageJson(0.95, gReset, 0.90, now.AddDays(5), 1.0, null, false, 0.95, now.AddDays(7)));
         runner.EnqueueSuccess(TempTestSandbox.BuildPulseJson("conv-claude-01", totalTokens: 28));
         runner.EnqueueSuccess("Deleted 1 conversation.");
-        runner.EnqueueSuccess(BuildDualPoolUsageJson(0.95, gReset, 0.90, now.AddDays(5), 0.999, cNewReset, false, 0.95, now.AddDays(7)));
+        runner.EnqueueSuccess(BuildDualPoolUsageJson(0.95, gReset, 0.90, now.AddDays(5), 0.9895, cNewReset, false, 0.95, now.AddDays(7)));
 
         var probe = new FileSystemBillingProbe(sandbox.IdeConfigPath, sandbox.CliSettingsPath, _ => null);
         var ledger = new RotatedJsonlLedger(sandbox.DataDir);
@@ -113,11 +113,11 @@ public sealed class DualPoolClaudeAndUiOverhaulTests
         var now = new DateTimeOffset(2026, 12, 17, 3, 0, 0, TimeSpan.Zero);
 
         var runner = new FakeAgyCliRunner();
-        // 1ra pasada: Gemini activo (skip), Claude idle pero consume 0.8% (> 0.5%) -> dispara disyuntor solo en Claude
+        // 1ra pasada: Gemini activo (skip), Claude idle pero consume 4.0% (> 3.0%) -> dispara disyuntor solo en Claude
         runner.EnqueueSuccess(BuildDualPoolUsageJson(0.90, now.AddHours(3), 0.90, now.AddDays(5), 1.0, null, false, 0.95, now.AddDays(7)));
         runner.EnqueueSuccess(TempTestSandbox.BuildPulseJson("conv-claude-heavy", totalTokens: 4000));
         runner.EnqueueSuccess("Deleted");
-        runner.EnqueueSuccess(BuildDualPoolUsageJson(0.90, now.AddHours(3), 0.90, now.AddDays(5), 0.992, now.AddHours(5), false, 0.95, now.AddDays(7)));
+        runner.EnqueueSuccess(BuildDualPoolUsageJson(0.90, now.AddHours(3), 0.90, now.AddDays(5), 0.96, now.AddHours(5), false, 0.95, now.AddDays(7)));
 
         var probe = new FileSystemBillingProbe(sandbox.IdeConfigPath, sandbox.CliSettingsPath, _ => null);
         var stateStore = new PulseStateStore(sandbox.DataDir);
@@ -131,7 +131,7 @@ public sealed class DualPoolClaudeAndUiOverhaulTests
         runner.EnqueueSuccess(BuildDualPoolUsageJson(1.0, null, 0.90, now.AddDays(5), 1.0, null, false, 0.95, now.AddDays(7)));
         runner.EnqueueSuccess(TempTestSandbox.BuildPulseJson("conv-gem-ok", totalTokens: 25));
         runner.EnqueueSuccess("Deleted");
-        runner.EnqueueSuccess(BuildDualPoolUsageJson(0.9995, now.AddHours(5), 0.90, now.AddDays(5), 1.0, null, false, 0.95, now.AddDays(7)));
+        runner.EnqueueSuccess(BuildDualPoolUsageJson(0.9899, now.AddHours(5), 0.90, now.AddDays(5), 1.0, null, false, 0.95, now.AddDays(7)));
 
         var second = await engine.EvaluateAsync();
         Assert.Equal(PulseEngineStatus.PulsedSuccessfully, second.GeminiState?.LastStatus);

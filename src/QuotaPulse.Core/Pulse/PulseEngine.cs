@@ -650,62 +650,151 @@ public sealed class PulseEngine
             return (new PoolStepResult(PoolTarget.Codex, PulseEngineStatus.PausedSchedule, msg, false, next, st, assessment, null, null, null, null, fallbackSnap), fullBilling, telemetry);
         }
 
-        // Ejecutar micro-pulso --ephemeral (cero archivos de sesión en disco)
+        // Ejecutar pulso calibrado ~1% --ephemeral con pasos acotados y verificación real de reloj 5h
         var beforeUsed = telemetry.PrimaryUsedPercent ?? 0;
         var beforeFraction = fiveHour.RemainingFraction;
-        var pulseCli = await _codexRunner.RunMinimalPulseAsync(
-            config.CodexPulseModelId,
-            config.PulseTimeoutSeconds + 15,
-            cancellationToken).ConfigureAwait(false);
+        var maxSteps = Math.Clamp(config.MaxCalibrationStepsPerPulse, 1, QuotaPulseConfig.HardMaxCalibrationSteps);
+        var targetPercent = Math.Clamp(config.CodexTargetPulsePercent, 1, 3);
+        var latestTelemetry = telemetry;
+        var afterFiveHour = fiveHour;
+        var afterWeekly = weekly;
+        var afterUtc = nowUtc;
+        var deltaPercent = 0;
+        var clockStarted = false;
+        var stepsExecuted = 0;
 
-        if (!pulseCli.Succeeded)
+        for (var step = 1; step <= maxSteps; step++)
         {
-            var next = nowUtc + PassiveBackoff;
-            var err = pulseCli.TimedOut ? "Codex: timeout ejecutando pulso --ephemeral." : $"Codex: fallo pulso CLI (exit {pulseCli.ExitCode}).";
-            var st = codexState with { LastStatus = PulseEngineStatus.PulseFailed, LastStatusMessage = err, NextScheduledCheckUtc = next };
-            AppendLedger(nowUtc, "CODEX_PULSE_FAILED", PulseEngineStatus.PulseFailed, err, fullBilling.Reason, beforeFraction, beforeFraction, null, weekly.RemainingFraction, null, fiveHour.ResetTimeUtc, "ephemeral", true, PoolTarget.Codex);
-            return (new PoolStepResult(PoolTarget.Codex, PulseEngineStatus.PulseFailed, err, true, next, st, assessment, null, null, "ephemeral", true, fallbackSnap), fullBilling, telemetry);
+            if (step > 1)
+            {
+                var stepLocal = _codexBillingGuard!.EvaluateLocalLock();
+                var stepFull = stepLocal.IsAllowed
+                    ? _codexBillingGuard.EvaluateWithTelemetry(latestTelemetry)
+                    : stepLocal;
+                if (!stepFull.IsAllowed)
+                {
+                    var blkStatus = stepFull.Reason is BillingBlockReason.BlockedCodexApiKeyEnvDetected
+                        or BillingBlockReason.BlockedCodexAuthCorrupted
+                        or BillingBlockReason.BlockedCodexPaidCreditsOverage
+                        ? PulseEngineStatus.PausedBilling
+                        : PulseEngineStatus.PausedSubscription;
+                    var blkNext = _timeProvider.GetUtcNow() + PassiveBackoff;
+                    var blkSt = codexState with { LastStatus = blkStatus, LastStatusMessage = stepFull.Summary, NextScheduledCheckUtc = blkNext };
+                    AppendLedger(_timeProvider.GetUtcNow(), "CODEX_CALIBRATION_ABORTED_LOCK", blkStatus, stepFull.Summary, stepFull.Reason, beforeFraction, afterFiveHour.RemainingFraction, deltaPercent / 100.0, afterWeekly?.RemainingFraction, null, afterFiveHour.ResetTimeUtc, "ephemeral", true, PoolTarget.Codex);
+                    return (new PoolStepResult(PoolTarget.Codex, blkStatus, stepFull.Summary, stepsExecuted > 0, blkNext, blkSt, assessment, deltaPercent / 100.0, null, "ephemeral", true, fallbackSnap), stepFull, latestTelemetry);
+                }
+            }
+
+            var pulseCli = await _codexRunner.RunCalibratedPulseAsync(
+                config.CodexPulseModelId,
+                config.PulseTimeoutSeconds + 15,
+                targetPercent,
+                step,
+                cancellationToken).ConfigureAwait(false);
+
+            if (!pulseCli.Succeeded)
+            {
+                var failUtc = _timeProvider.GetUtcNow();
+                var err = pulseCli.TimedOut ? "Codex: timeout ejecutando pulso --ephemeral." : $"Codex: fallo pulso CLI (exit {pulseCli.ExitCode}).";
+
+                if (stepsExecuted > 0)
+                {
+                    // Re-medición fail-closed tras fallo parcial en paso > 1 para verificar disyuntor
+                    var checkAfterFail = await _codexRunner.ReadTelemetryAsync(UsageTimeout, cancellationToken).ConfigureAwait(false);
+                    var failFiveHour = checkAfterFail.ToFiveHourBucket();
+                    if (checkAfterFail.RateLimitsReadSucceeded && failFiveHour is not null)
+                    {
+                        latestTelemetry = checkAfterFail;
+                        afterFiveHour = failFiveHour;
+                        afterWeekly = checkAfterFail.ToWeeklyBucket();
+                        deltaPercent = Math.Max(0, (checkAfterFail.PrimaryUsedPercent ?? beforeUsed) - beforeUsed);
+                        if (deltaPercent > config.CodexMaxAllowedDeltaPercent)
+                        {
+                            var cbReason = $"Codex: disyuntor activado tras fallo parcial ({deltaPercent}% > {config.CodexMaxAllowedDeltaPercent}%).";
+                            var cbNext = failUtc + PassiveBackoff;
+                            var cbSt = codexState with { LastStatus = PulseEngineStatus.CircuitBreakerTripped, LastStatusMessage = cbReason, LastPulseUtc = failUtc, NextScheduledCheckUtc = cbNext, CircuitBreakerTripped = true, CircuitBreakerReason = cbReason };
+                            AppendLedger(failUtc, "CODEX_CIRCUIT_BREAKER_TRIPPED", PulseEngineStatus.CircuitBreakerTripped, cbReason, fullBilling.Reason, beforeFraction, afterFiveHour.RemainingFraction, deltaPercent / 100.0, afterWeekly?.RemainingFraction, null, afterFiveHour.ResetTimeUtc, "ephemeral", true, PoolTarget.Codex);
+                            return (new PoolStepResult(PoolTarget.Codex, PulseEngineStatus.CircuitBreakerTripped, cbReason, true, cbNext, cbSt, SprintWindowAdvisor.Assess(afterFiveHour, failUtc, config.SweetSpotMinutesThreshold), deltaPercent / 100.0, null, "ephemeral", true, fallbackSnap), fullBilling, latestTelemetry);
+                        }
+                    }
+                }
+
+                var next = failUtc + PassiveBackoff;
+                var st = codexState with { LastStatus = PulseEngineStatus.PulseFailed, LastStatusMessage = err, LastPulseUtc = stepsExecuted > 0 ? failUtc : codexState.LastPulseUtc, NextScheduledCheckUtc = next };
+                AppendLedger(failUtc, stepsExecuted > 0 ? "CODEX_CALIBRATION_STEP_FAILED" : "CODEX_PULSE_FAILED", PulseEngineStatus.PulseFailed, err, fullBilling.Reason, beforeFraction, afterFiveHour.RemainingFraction, stepsExecuted > 0 ? deltaPercent / 100.0 : null, afterWeekly?.RemainingFraction ?? weekly.RemainingFraction, null, afterFiveHour.ResetTimeUtc, "ephemeral", true, PoolTarget.Codex);
+                return (new PoolStepResult(PoolTarget.Codex, PulseEngineStatus.PulseFailed, err, true, next, st, assessment, stepsExecuted > 0 ? deltaPercent / 100.0 : null, null, "ephemeral", true, fallbackSnap), fullBilling, latestTelemetry);
+            }
+
+            stepsExecuted++;
+            if (config.PostPulseSettleDelayMs > 0 && ReferenceEquals(_timeProvider, TimeProvider.System))
+            {
+                await Task.Delay(Math.Min(config.PostPulseSettleDelayMs, 2000), cancellationToken).ConfigureAwait(false);
+            }
+
+            afterUtc = _timeProvider.GetUtcNow();
+            var readAfter = await _codexRunner.ReadTelemetryAsync(UsageTimeout, cancellationToken).ConfigureAwait(false);
+            var readFiveHour = readAfter.ToFiveHourBucket();
+            var readWeekly = readAfter.ToWeeklyBucket();
+
+            if (!readAfter.RateLimitsReadSucceeded || readFiveHour is null)
+            {
+                var next = afterUtc + PassiveBackoff;
+                var errMsg = $"Codex: pulso ejecutado, pero falló medición post-pulso (fail-closed): {readAfter.ErrorMessage ?? "ventana ausente"}.";
+                var st = codexState with { LastStatus = PulseEngineStatus.PulseFailed, LastStatusMessage = errMsg, LastPulseUtc = afterUtc, NextScheduledCheckUtc = next };
+                AppendLedger(afterUtc, "CODEX_POST_PULSE_VERIFY_FAILED", PulseEngineStatus.PulseFailed, errMsg, fullBilling.Reason, beforeFraction, null, null, weekly.RemainingFraction, null, null, "ephemeral", true, PoolTarget.Codex);
+                return (new PoolStepResult(PoolTarget.Codex, PulseEngineStatus.PulseFailed, errMsg, true, next, st, assessment, null, null, "ephemeral", true, fallbackSnap), fullBilling, latestTelemetry);
+            }
+
+            latestTelemetry = readAfter;
+            afterFiveHour = readFiveHour;
+            afterWeekly = readWeekly;
+            var afterUsed = readAfter.PrimaryUsedPercent ?? beforeUsed;
+            deltaPercent = Math.Max(0, afterUsed - beforeUsed);
+            clockStarted = afterFiveHour.ResetTimeUtc.HasValue && afterFiveHour.ResetTimeUtc.Value > afterUtc;
+
+            if (deltaPercent > config.CodexMaxAllowedDeltaPercent)
+            {
+                var next = afterUtc + PassiveBackoff;
+                var reason = $"Codex: disyuntor activado por consumo {deltaPercent}% (> tope {config.CodexMaxAllowedDeltaPercent}%).";
+                var st = codexState with
+                {
+                    LastStatus = PulseEngineStatus.CircuitBreakerTripped,
+                    LastStatusMessage = reason,
+                    LastPulseUtc = afterUtc,
+                    NextScheduledCheckUtc = next,
+                    CircuitBreakerTripped = true,
+                    CircuitBreakerReason = reason
+                };
+                AppendLedger(afterUtc, "CODEX_CIRCUIT_BREAKER_TRIPPED", PulseEngineStatus.CircuitBreakerTripped, reason, fullBilling.Reason, beforeFraction, afterFiveHour.RemainingFraction, deltaPercent / 100.0, afterWeekly?.RemainingFraction, null, afterFiveHour.ResetTimeUtc, "ephemeral", true, PoolTarget.Codex);
+                return (new PoolStepResult(PoolTarget.Codex, PulseEngineStatus.CircuitBreakerTripped, reason, true, next, st, SprintWindowAdvisor.Assess(afterFiveHour, afterUtc, config.SweetSpotMinutesThreshold), deltaPercent / 100.0, null, "ephemeral", true, fallbackSnap), fullBilling, latestTelemetry);
+            }
+
+            if (clockStarted && deltaPercent >= targetPercent)
+            {
+                break;
+            }
         }
 
-        // Verificación post-pulso fail-closed
-        var afterUtc = _timeProvider.GetUtcNow();
-        var afterTelemetry = await _codexRunner.ReadTelemetryAsync(UsageTimeout, cancellationToken).ConfigureAwait(false);
-        var afterFiveHour = afterTelemetry.ToFiveHourBucket();
-        var afterWeekly = afterTelemetry.ToWeeklyBucket();
-
-        if (!afterTelemetry.RateLimitsReadSucceeded || afterFiveHour is null)
-        {
-            var next = afterUtc + PassiveBackoff;
-            var errMsg = $"Codex: pulso ejecutado, pero falló medición post-pulso (fail-closed): {afterTelemetry.ErrorMessage ?? "ventana ausente"}.";
-            var st = codexState with { LastStatus = PulseEngineStatus.PulseFailed, LastStatusMessage = errMsg, LastPulseUtc = afterUtc, NextScheduledCheckUtc = next };
-            AppendLedger(afterUtc, "CODEX_POST_PULSE_VERIFY_FAILED", PulseEngineStatus.PulseFailed, errMsg, fullBilling.Reason, beforeFraction, null, null, weekly.RemainingFraction, null, null, "ephemeral", true, PoolTarget.Codex);
-            return (new PoolStepResult(PoolTarget.Codex, PulseEngineStatus.PulseFailed, errMsg, true, next, st, assessment, null, null, "ephemeral", true, fallbackSnap), fullBilling, telemetry);
-        }
-
-        var afterUsed = afterTelemetry.PrimaryUsedPercent ?? beforeUsed;
-        var deltaPercent = Math.Max(0, afterUsed - beforeUsed);
         var deltaFraction = deltaPercent / 100.0;
         var afterAssessment = SprintWindowAdvisor.Assess(afterFiveHour, afterUtc, config.SweetSpotMinutesThreshold);
 
-        if (deltaPercent > config.CodexMaxAllowedDeltaPercent)
+        if (!clockStarted || deltaPercent < 1)
         {
             var next = afterUtc + PassiveBackoff;
-            var reason = $"Codex: disyuntor activado por consumo {deltaPercent}% (> tope {config.CodexMaxAllowedDeltaPercent}%).";
-            var st = codexState with
+            var unverifiedMsg = $"Codex: pulso ejecutado ({stepsExecuted}p), pero el contador 5h siguió en {deltaPercent}% sin reinicio verificado.";
+            var failState = codexState with
             {
-                LastStatus = PulseEngineStatus.CircuitBreakerTripped,
-                LastStatusMessage = reason,
+                LastStatus = PulseEngineStatus.PulseFailed,
+                LastStatusMessage = unverifiedMsg,
                 LastPulseUtc = afterUtc,
-                NextScheduledCheckUtc = next,
-                CircuitBreakerTripped = true,
-                CircuitBreakerReason = reason
+                NextScheduledCheckUtc = next
             };
-            AppendLedger(afterUtc, "CODEX_CIRCUIT_BREAKER_TRIPPED", PulseEngineStatus.CircuitBreakerTripped, reason, fullBilling.Reason, beforeFraction, afterFiveHour.RemainingFraction, deltaFraction, afterWeekly?.RemainingFraction, null, afterFiveHour.ResetTimeUtc, "ephemeral", true, PoolTarget.Codex);
-            return (new PoolStepResult(PoolTarget.Codex, PulseEngineStatus.CircuitBreakerTripped, reason, true, next, st, afterAssessment, deltaFraction, null, "ephemeral", true, fallbackSnap), fullBilling, afterTelemetry);
+            AppendLedger(afterUtc, "CODEX_RESET_NOT_VERIFIED", PulseEngineStatus.PulseFailed, unverifiedMsg, fullBilling.Reason, beforeFraction, afterFiveHour.RemainingFraction, deltaFraction, afterWeekly?.RemainingFraction, null, afterFiveHour.ResetTimeUtc, "ephemeral", true, PoolTarget.Codex);
+            return (new PoolStepResult(PoolTarget.Codex, PulseEngineStatus.PulseFailed, unverifiedMsg, true, next, failState, afterAssessment, deltaFraction, null, "ephemeral", true, fallbackSnap), fullBilling, latestTelemetry);
         }
 
         var nextSchedule = ComputeNextCheckFromWindow(afterFiveHour, config, afterUtc);
-        var successMsg = $"Codex ({afterTelemetry.ToPlanInfo().PlanName}): pulso --ephemeral OK (delta {deltaPercent}%). {afterAssessment.Headline}";
+        var successMsg = $"Codex ({latestTelemetry.ToPlanInfo().PlanName}): pulso calibrado OK (delta {deltaPercent}%, {stepsExecuted}p). {afterAssessment.Headline}";
         var okState = codexState with
         {
             LastStatus = PulseEngineStatus.PulsedSuccessfully,
@@ -716,7 +805,7 @@ public sealed class PulseEngine
             CircuitBreakerReason = null
         };
         AppendLedger(afterUtc, "CODEX_PULSE_SUCCEEDED", PulseEngineStatus.PulsedSuccessfully, successMsg, fullBilling.Reason, beforeFraction, afterFiveHour.RemainingFraction, deltaFraction, afterWeekly?.RemainingFraction, null, afterFiveHour.ResetTimeUtc, "ephemeral", true, PoolTarget.Codex);
-        return (new PoolStepResult(PoolTarget.Codex, PulseEngineStatus.PulsedSuccessfully, successMsg, true, nextSchedule, okState, afterAssessment, deltaFraction, null, "ephemeral", true, fallbackSnap), fullBilling, afterTelemetry);
+        return (new PoolStepResult(PoolTarget.Codex, PulseEngineStatus.PulsedSuccessfully, successMsg, true, nextSchedule, okState, afterAssessment, deltaFraction, null, "ephemeral", true, fallbackSnap), fullBilling, latestTelemetry);
     }
 
     // Pool individual de Antigravity (Gemini o Claude) -> aplica compuertas propias, pulsa si corresponde y limpia -> PoolStepResult
@@ -782,7 +871,7 @@ public sealed class PulseEngine
         if (!forceManualPulse && poolState.CircuitBreakerTripped)
         {
             var next = nowUtc + PassiveBackoff;
-            var msg = poolState.CircuitBreakerReason ?? $"{label}: disyuntor activo (> 0.5%). Requiere reanudación manual.";
+            var msg = poolState.CircuitBreakerReason ?? $"{label}: disyuntor activo (> {config.MaxAllowedDeltaFraction:P1}). Requiere reanudación manual.";
             var st = poolState with { LastStatus = PulseEngineStatus.CircuitBreakerTripped, LastStatusMessage = msg, NextScheduledCheckUtc = next };
             return new PoolStepResult(pool, PulseEngineStatus.CircuitBreakerTripped, msg, false, next, st, assessment, null, null, null, null, currentSnapshot);
         }
@@ -818,75 +907,162 @@ public sealed class PulseEngine
             return new PoolStepResult(pool, PulseEngineStatus.PausedSchedule, msg, false, next, st, assessment, null, null, null, null, currentSnapshot);
         }
 
-        // Gate 6: Ejecutar micro-pulso del pool con candado duro --settings {"useG1Credits":false}
+        // Gate 6: Ejecutar pulso calibrado ~1% con candado --settings {"useG1Credits":false} y verificación de reloj 5h
         var beforeFraction = fiveHour.RemainingFraction;
-        var pulseArgs = AgyCommandBuilder.BuildMinimalPulseArgs(modelId, config.PulseTimeoutSeconds);
-        var pulseCli = await _cliRunner.RunAsync(
-            pulseArgs,
-            TimeSpan.FromSeconds(config.PulseTimeoutSeconds + 15),
-            cancellationToken).ConfigureAwait(false);
+        var maxSteps = Math.Clamp(config.MaxCalibrationStepsPerPulse, 1, QuotaPulseConfig.HardMaxCalibrationSteps);
+        var targetTolerance = Math.Max(0.0005, config.TargetPulseFraction - 0.0005);
+        var latestSnapshot = currentSnapshot;
+        var afterFiveHour = fiveHour;
+        var afterWeekly = weekly;
+        var afterUtc = nowUtc;
+        var cumulativeTokens = 0;
+        var stepsExecuted = 0;
+        var allCleanupsOk = true;
+        string? lastCleanedId = null;
+        var delta = 0.0;
+        var clockStarted = false;
 
-        if (!pulseCli.Succeeded)
+        for (var step = 1; step <= maxSteps; step++)
         {
-            var next = nowUtc + PassiveBackoff;
-            var err = pulseCli.TimedOut ? $"{label}: timeout ejecutando pulso CLI." : $"{label}: fallo pulso CLI (exit {pulseCli.ExitCode}).";
-            var st = poolState with { LastStatus = PulseEngineStatus.PulseFailed, LastStatusMessage = err, NextScheduledCheckUtc = next };
-            AppendLedger(nowUtc, "PULSE_FAILED", PulseEngineStatus.PulseFailed, err, billing.Reason, beforeFraction, beforeFraction, null, weekly.RemainingFraction, null, fiveHour.ResetTimeUtc, null, null, pool);
-            return new PoolStepResult(pool, PulseEngineStatus.PulseFailed, err, true, next, st, assessment, null, null, null, null, currentSnapshot);
+            if (step > 1)
+            {
+                var stepLock = _billingGuard.EvaluateLocalBillingLock();
+                if (!stepLock.IsAllowed)
+                {
+                    var blkNext = _timeProvider.GetUtcNow() + PassiveBackoff;
+                    var blkSt = poolState with { LastStatus = PulseEngineStatus.PausedBilling, LastStatusMessage = stepLock.Summary, NextScheduledCheckUtc = blkNext };
+                    AppendLedger(_timeProvider.GetUtcNow(), "CALIBRATION_ABORTED_BILLING_LOCK", PulseEngineStatus.PausedBilling, stepLock.Summary, stepLock.Reason, beforeFraction, afterFiveHour.RemainingFraction, delta, afterWeekly?.RemainingFraction, cumulativeTokens, afterFiveHour.ResetTimeUtc, lastCleanedId, allCleanupsOk, pool);
+                    return new PoolStepResult(pool, PulseEngineStatus.PausedBilling, stepLock.Summary, stepsExecuted > 0, blkNext, blkSt, assessment, delta, cumulativeTokens, lastCleanedId, allCleanupsOk, latestSnapshot);
+                }
+            }
+
+            var pulseArgs = AgyCommandBuilder.BuildCalibratedPulseArgs(modelId, config.PulseTimeoutSeconds, config.TargetPulseFraction, step);
+            var pulseCli = await _cliRunner.RunAsync(
+                pulseArgs,
+                TimeSpan.FromSeconds(config.PulseTimeoutSeconds + 15),
+                cancellationToken).ConfigureAwait(false);
+
+            if (!pulseCli.Succeeded)
+            {
+                var failUtc = _timeProvider.GetUtcNow();
+                var err = pulseCli.TimedOut ? $"{label}: timeout ejecutando pulso CLI." : $"{label}: fallo pulso CLI (exit {pulseCli.ExitCode}).";
+
+                if (stepsExecuted > 0)
+                {
+                    var (failSnap, _) = await FetchUsageAsync(failUtc, config.AntigravityPlanFallbackLabel, cancellationToken).ConfigureAwait(false);
+                    var failFiveHour = pool == PoolTarget.Gemini ? failSnap?.GeminiFiveHour : failSnap?.ThirdPartyFiveHour;
+                    var failWeekly = pool == PoolTarget.Gemini ? failSnap?.GeminiWeekly : failSnap?.ThirdPartyWeekly;
+                    if (failSnap is not null && failFiveHour is not null)
+                    {
+                        latestSnapshot = failSnap;
+                        afterFiveHour = failFiveHour;
+                        afterWeekly = failWeekly;
+                        delta = Math.Max(0.0, beforeFraction - failFiveHour.RemainingFraction);
+                        if (delta > config.MaxAllowedDeltaFraction)
+                        {
+                            var cbReason = $"{label}: disyuntor activado tras fallo parcial ({delta:P2} > {config.MaxAllowedDeltaFraction:P2}).";
+                            var cbNext = failUtc + PassiveBackoff;
+                            var cbSt = poolState with { LastStatus = PulseEngineStatus.CircuitBreakerTripped, LastStatusMessage = cbReason, LastPulseUtc = failUtc, NextScheduledCheckUtc = cbNext, CircuitBreakerTripped = true, CircuitBreakerReason = cbReason };
+                            AppendLedger(failUtc, "CIRCUIT_BREAKER_TRIPPED", PulseEngineStatus.CircuitBreakerTripped, cbReason, billing.Reason, beforeFraction, afterFiveHour.RemainingFraction, delta, afterWeekly?.RemainingFraction, cumulativeTokens, afterFiveHour.ResetTimeUtc, lastCleanedId, allCleanupsOk, pool);
+                            return new PoolStepResult(pool, PulseEngineStatus.CircuitBreakerTripped, cbReason, true, cbNext, cbSt, SprintWindowAdvisor.Assess(afterFiveHour, failUtc, config.SweetSpotMinutesThreshold), delta, cumulativeTokens, lastCleanedId, allCleanupsOk, latestSnapshot);
+                        }
+                    }
+                }
+
+                var next = failUtc + PassiveBackoff;
+                var st = poolState with { LastStatus = PulseEngineStatus.PulseFailed, LastStatusMessage = err, LastPulseUtc = stepsExecuted > 0 ? failUtc : poolState.LastPulseUtc, NextScheduledCheckUtc = next };
+                AppendLedger(failUtc, stepsExecuted > 0 ? "CALIBRATION_STEP_FAILED" : "PULSE_FAILED", PulseEngineStatus.PulseFailed, err, billing.Reason, beforeFraction, afterFiveHour.RemainingFraction, stepsExecuted > 0 ? delta : null, afterWeekly?.RemainingFraction ?? weekly.RemainingFraction, stepsExecuted > 0 ? cumulativeTokens : null, afterFiveHour.ResetTimeUtc, lastCleanedId, stepsExecuted > 0 ? allCleanupsOk : null, pool);
+                return new PoolStepResult(pool, PulseEngineStatus.PulseFailed, err, true, next, st, assessment, stepsExecuted > 0 ? delta : null, stepsExecuted > 0 ? cumulativeTokens : null, lastCleanedId, stepsExecuted > 0 ? allCleanupsOk : null, latestSnapshot);
+            }
+
+            var pulseParsed = AgyUsageParser.ParsePulseOutput(pulseCli.StandardOutput);
+            var (cleaned, updatedOrphans) = await _cleaner.CleanSingleAsync(pulseParsed.ConversationId, sharedOrphans, cancellationToken).ConfigureAwait(false);
+            sharedOrphans.Clear();
+            sharedOrphans.AddRange(updatedOrphans);
+            allCleanupsOk &= cleaned;
+            lastCleanedId = pulseParsed.ConversationId ?? lastCleanedId;
+
+            if (!pulseParsed.Success)
+            {
+                var failUtc = _timeProvider.GetUtcNow();
+                var msg = $"{label}: {pulseParsed.ErrorMessage ?? "el pulso CLI devolvió estado no exitoso."}";
+                var next = failUtc + PassiveBackoff;
+                var st = poolState with { LastStatus = PulseEngineStatus.PulseFailed, LastStatusMessage = msg, LastPulseUtc = stepsExecuted > 0 ? failUtc : poolState.LastPulseUtc, NextScheduledCheckUtc = next };
+                AppendLedger(failUtc, stepsExecuted > 0 ? "CALIBRATION_STEP_INVALID_OUTPUT" : "PULSE_INVALID_OUTPUT", PulseEngineStatus.PulseFailed, msg, billing.Reason, beforeFraction, afterFiveHour.RemainingFraction, stepsExecuted > 0 ? delta : null, afterWeekly?.RemainingFraction ?? weekly.RemainingFraction, cumulativeTokens + pulseParsed.TotalTokens, afterFiveHour.ResetTimeUtc, lastCleanedId, allCleanupsOk, pool);
+                return new PoolStepResult(pool, PulseEngineStatus.PulseFailed, msg, true, next, st, assessment, stepsExecuted > 0 ? delta : null, cumulativeTokens + pulseParsed.TotalTokens, lastCleanedId, allCleanupsOk, latestSnapshot);
+            }
+
+            cumulativeTokens += pulseParsed.TotalTokens;
+
+            stepsExecuted++;
+            if (config.PostPulseSettleDelayMs > 0 && ReferenceEquals(_timeProvider, TimeProvider.System))
+            {
+                await Task.Delay(config.PostPulseSettleDelayMs, cancellationToken).ConfigureAwait(false);
+            }
+
+            // Re-leer agy usage --json (fail-closed si falla la medición post-pulso)
+            afterUtc = _timeProvider.GetUtcNow();
+            var (readSnap, afterUsageErr) = await FetchUsageAsync(afterUtc, config.AntigravityPlanFallbackLabel, cancellationToken).ConfigureAwait(false);
+            var readFiveHour = pool == PoolTarget.Gemini ? readSnap?.GeminiFiveHour : readSnap?.ThirdPartyFiveHour;
+            var readWeekly = pool == PoolTarget.Gemini ? readSnap?.GeminiWeekly : readSnap?.ThirdPartyWeekly;
+
+            if (readSnap is null || readFiveHour is null)
+            {
+                var next = afterUtc + PassiveBackoff;
+                var errMsg = $"{label}: pulso ejecutado, pero falló medición post-pulso (fail-closed): {afterUsageErr ?? "bucket ausente"}.";
+                var st = poolState with { LastStatus = PulseEngineStatus.PulseFailed, LastStatusMessage = errMsg, LastPulseUtc = afterUtc, NextScheduledCheckUtc = next };
+                AppendLedger(afterUtc, "POST_PULSE_VERIFY_FAILED", PulseEngineStatus.PulseFailed, errMsg, billing.Reason, beforeFraction, null, null, weekly.RemainingFraction, cumulativeTokens, null, lastCleanedId, allCleanupsOk, pool);
+                return new PoolStepResult(pool, PulseEngineStatus.PulseFailed, errMsg, true, next, st, assessment, null, cumulativeTokens, lastCleanedId, allCleanupsOk, latestSnapshot);
+            }
+
+            latestSnapshot = readSnap;
+            afterFiveHour = readFiveHour;
+            afterWeekly = readWeekly;
+            delta = Math.Max(0.0, beforeFraction - afterFiveHour.RemainingFraction);
+            clockStarted = afterFiveHour.ResetTimeUtc.HasValue && afterFiveHour.ResetTimeUtc.Value > afterUtc;
+
+            if (delta > config.MaxAllowedDeltaFraction)
+            {
+                var next = afterUtc + PassiveBackoff;
+                var reason = $"{label}: disyuntor activado por consumo {delta:P2} (> tope {config.MaxAllowedDeltaFraction:P2}).";
+                var st = poolState with
+                {
+                    LastStatus = PulseEngineStatus.CircuitBreakerTripped,
+                    LastStatusMessage = reason,
+                    LastPulseUtc = afterUtc,
+                    NextScheduledCheckUtc = next,
+                    CircuitBreakerTripped = true,
+                    CircuitBreakerReason = reason
+                };
+                AppendLedger(afterUtc, "CIRCUIT_BREAKER_TRIPPED", PulseEngineStatus.CircuitBreakerTripped, reason, billing.Reason, beforeFraction, afterFiveHour.RemainingFraction, delta, afterWeekly?.RemainingFraction, cumulativeTokens, afterFiveHour.ResetTimeUtc, lastCleanedId, allCleanupsOk, pool);
+                return new PoolStepResult(pool, PulseEngineStatus.CircuitBreakerTripped, reason, true, next, st, SprintWindowAdvisor.Assess(afterFiveHour, afterUtc, config.SweetSpotMinutesThreshold), delta, cumulativeTokens, lastCleanedId, allCleanupsOk, latestSnapshot);
+            }
+
+            if (clockStarted && delta >= targetTolerance)
+            {
+                break;
+            }
         }
 
-        var pulseParsed = AgyUsageParser.ParsePulseOutput(pulseCli.StandardOutput);
-        var (cleaned, updatedOrphans) = await _cleaner.CleanSingleAsync(pulseParsed.ConversationId, sharedOrphans, cancellationToken).ConfigureAwait(false);
-        sharedOrphans.Clear();
-        sharedOrphans.AddRange(updatedOrphans);
-
-        if (!pulseParsed.Success)
-        {
-            var failUtc = _timeProvider.GetUtcNow();
-            var next = failUtc + PassiveBackoff;
-            var msg = $"{label}: {pulseParsed.ErrorMessage ?? "el pulso CLI devolvió estado no exitoso."}";
-            var st = poolState with { LastStatus = PulseEngineStatus.PulseFailed, LastStatusMessage = msg, NextScheduledCheckUtc = next };
-            AppendLedger(failUtc, "PULSE_INVALID_OUTPUT", PulseEngineStatus.PulseFailed, msg, billing.Reason, beforeFraction, beforeFraction, null, weekly.RemainingFraction, pulseParsed.TotalTokens, fiveHour.ResetTimeUtc, pulseParsed.ConversationId, cleaned, pool);
-            return new PoolStepResult(pool, PulseEngineStatus.PulseFailed, msg, true, next, st, assessment, null, pulseParsed.TotalTokens, pulseParsed.ConversationId, cleaned, currentSnapshot);
-        }
-
-        // Re-leer agy usage --json (fail-closed si falla la medición post-pulso)
-        var afterUtc = _timeProvider.GetUtcNow();
-        var (afterSnapshot, afterUsageErr) = await FetchUsageAsync(afterUtc, config.AntigravityPlanFallbackLabel, cancellationToken).ConfigureAwait(false);
-        var afterFiveHour = pool == PoolTarget.Gemini ? afterSnapshot?.GeminiFiveHour : afterSnapshot?.ThirdPartyFiveHour;
-        var afterWeekly = pool == PoolTarget.Gemini ? afterSnapshot?.GeminiWeekly : afterSnapshot?.ThirdPartyWeekly;
-
-        if (afterSnapshot is null || afterFiveHour is null)
-        {
-            var next = afterUtc + PassiveBackoff;
-            var errMsg = $"{label}: pulso ejecutado, pero falló medición post-pulso (fail-closed): {afterUsageErr ?? "bucket ausente"}.";
-            var st = poolState with { LastStatus = PulseEngineStatus.PulseFailed, LastStatusMessage = errMsg, LastPulseUtc = afterUtc, NextScheduledCheckUtc = next };
-            AppendLedger(afterUtc, "POST_PULSE_VERIFY_FAILED", PulseEngineStatus.PulseFailed, errMsg, billing.Reason, beforeFraction, null, null, weekly.RemainingFraction, pulseParsed.TotalTokens, null, pulseParsed.ConversationId, cleaned, pool);
-            return new PoolStepResult(pool, PulseEngineStatus.PulseFailed, errMsg, true, next, st, assessment, null, pulseParsed.TotalTokens, pulseParsed.ConversationId, cleaned, currentSnapshot);
-        }
-
-        var delta = Math.Max(0.0, beforeFraction - afterFiveHour.RemainingFraction);
         var afterAssessment = SprintWindowAdvisor.Assess(afterFiveHour, afterUtc, config.SweetSpotMinutesThreshold);
 
-        if (delta > config.MaxAllowedDeltaFraction)
+        if (!clockStarted || delta <= 0.00005)
         {
             var next = afterUtc + PassiveBackoff;
-            var reason = $"{label}: disyuntor activado por consumo {delta:P2} (> tope {config.MaxAllowedDeltaFraction:P2}).";
-            var st = poolState with
+            var unverifiedMsg = $"{label}: pulso ejecutado ({stepsExecuted}p, {cumulativeTokens} tok), pero el contador 5h no confirmó arranque (delta {delta:P2}).";
+            var failState = poolState with
             {
-                LastStatus = PulseEngineStatus.CircuitBreakerTripped,
-                LastStatusMessage = reason,
+                LastStatus = PulseEngineStatus.PulseFailed,
+                LastStatusMessage = unverifiedMsg,
                 LastPulseUtc = afterUtc,
-                NextScheduledCheckUtc = next,
-                CircuitBreakerTripped = true,
-                CircuitBreakerReason = reason
+                NextScheduledCheckUtc = next
             };
-            AppendLedger(afterUtc, "CIRCUIT_BREAKER_TRIPPED", PulseEngineStatus.CircuitBreakerTripped, reason, billing.Reason, beforeFraction, afterFiveHour.RemainingFraction, delta, afterWeekly?.RemainingFraction, pulseParsed.TotalTokens, afterFiveHour.ResetTimeUtc, pulseParsed.ConversationId, cleaned, pool);
-            return new PoolStepResult(pool, PulseEngineStatus.CircuitBreakerTripped, reason, true, next, st, afterAssessment, delta, pulseParsed.TotalTokens, pulseParsed.ConversationId, cleaned, afterSnapshot);
+            AppendLedger(afterUtc, "PULSE_RESET_NOT_VERIFIED", PulseEngineStatus.PulseFailed, unverifiedMsg, billing.Reason, beforeFraction, afterFiveHour.RemainingFraction, delta, afterWeekly?.RemainingFraction, cumulativeTokens, afterFiveHour.ResetTimeUtc, lastCleanedId, allCleanupsOk, pool);
+            return new PoolStepResult(pool, PulseEngineStatus.PulseFailed, unverifiedMsg, true, next, failState, afterAssessment, delta, cumulativeTokens, lastCleanedId, allCleanupsOk, latestSnapshot);
         }
 
         var nextSchedule = ComputeNextCheckFromWindow(afterFiveHour, config, afterUtc);
-        var successMsg = $"{label}: pulso OK ({delta:P2}, {pulseParsed.TotalTokens} tok). {afterAssessment.Headline}";
+        var successMsg = $"{label}: pulso calibrado OK ({delta:P2}, {stepsExecuted}p, {cumulativeTokens} tok). {afterAssessment.Headline}";
         var okState = poolState with
         {
             LastStatus = PulseEngineStatus.PulsedSuccessfully,
@@ -896,8 +1072,8 @@ public sealed class PulseEngine
             CircuitBreakerTripped = false,
             CircuitBreakerReason = null
         };
-        AppendLedger(afterUtc, "PULSE_SUCCEEDED", PulseEngineStatus.PulsedSuccessfully, successMsg, billing.Reason, beforeFraction, afterFiveHour.RemainingFraction, delta, afterWeekly?.RemainingFraction, pulseParsed.TotalTokens, afterFiveHour.ResetTimeUtc, pulseParsed.ConversationId, cleaned, pool);
-        return new PoolStepResult(pool, PulseEngineStatus.PulsedSuccessfully, successMsg, true, nextSchedule, okState, afterAssessment, delta, pulseParsed.TotalTokens, pulseParsed.ConversationId, cleaned, afterSnapshot);
+        AppendLedger(afterUtc, "PULSE_SUCCEEDED", PulseEngineStatus.PulsedSuccessfully, successMsg, billing.Reason, beforeFraction, afterFiveHour.RemainingFraction, delta, afterWeekly?.RemainingFraction, cumulativeTokens, afterFiveHour.ResetTimeUtc, lastCleanedId, allCleanupsOk, pool);
+        return new PoolStepResult(pool, PulseEngineStatus.PulsedSuccessfully, successMsg, true, nextSchedule, okState, afterAssessment, delta, cumulativeTokens, lastCleanedId, allCleanupsOk, latestSnapshot);
     }
 
     // Snapshots parciales -> fusiona grupos Antigravity + Codex y planes sin conservar planes obsoletos -> snapshot
@@ -965,10 +1141,11 @@ public sealed class PulseEngine
         return new QuotaSnapshot(nowUtc, status, groups, agyPlan, codexPlan);
     }
 
-    // Estado previo Codex y bucket 5h -> detecta cooldown de 5h tras pulso entero redondeado a 0% -> booleano
+    // Estado previo Codex y bucket 5h -> detecta cooldown de 5h solo tras pulso exitoso -> booleano
     private static bool IsCodexPulseCooldownActive(PoolRuntimeState codexState, QuotaBucket fiveHour, DateTimeOffset nowUtc)
     {
-        if (!codexState.LastPulseUtc.HasValue)
+        if (!codexState.LastPulseUtc.HasValue ||
+            codexState.LastStatus is not (PulseEngineStatus.PulsedSuccessfully or PulseEngineStatus.WaitingForReset))
         {
             return false;
         }

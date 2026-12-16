@@ -4,35 +4,40 @@
 
 $ErrorActionPreference = "Stop"
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$sourceExe = Join-Path $repoRoot "publish\win-x64\QuotaPulse.exe"
+$sourceServiceExe = Join-Path $repoRoot "publish\win-x64\QuotaPulse.Service.exe"
+$sourceAppExe = Join-Path $repoRoot "publish\win-x64\QuotaPulse.exe"
 
-if (-not (Test-Path $sourceExe)) {
-    Write-Host "No existe binario publicado; ejecutando publish.ps1..."
+if (-not (Test-Path $sourceServiceExe) -or -not (Test-Path $sourceAppExe)) {
+    Write-Host "Faltan binarios publicados; ejecutando publish.ps1..."
     & (Join-Path $PSScriptRoot "publish.ps1")
 }
 
-# Detener limpiamente residente previo (QuotaPulse o AgyPulse heredado) antes de reemplazar binario
+# Detener limpiamente servicio/app previos antes de reemplazar binarios
 $installDir = Join-Path $env:LOCALAPPDATA "QuotaPulse\bin"
-$targetExe = Join-Path $installDir "QuotaPulse.exe"
+$targetServiceExe = Join-Path $installDir "QuotaPulse.Service.exe"
+$targetAppExe = Join-Path $installDir "QuotaPulse.exe"
 $legacyExe = Join-Path $env:LOCALAPPDATA "AgyPulse\bin\AgyPulse.exe"
-foreach ($existingExe in @($targetExe, $legacyExe)) {
-    if (Test-Path $existingExe) {
+
+foreach ($existingCli in @($targetAppExe, $legacyExe)) {
+    if (Test-Path $existingCli) {
         $prevPref = $ErrorActionPreference
         $ErrorActionPreference = "Continue"
         try {
-            & $existingExe shutdown | Out-Null
-            if ($existingExe -eq $legacyExe) { & $existingExe autostart disable | Out-Null }
+            & $existingCli shutdown | Out-Null
+            if ($existingCli -eq $legacyExe) { & $existingCli autostart disable | Out-Null }
         } catch {}
         $ErrorActionPreference = $prevPref
         Start-Sleep -Milliseconds 600
     }
 }
-foreach ($procName in @("AgyPulse", "QuotaPulse")) {
-    $running = @(Get-Process -Name $procName -ErrorAction SilentlyContinue)
+
+$currentSessionId = (Get-Process -Id $PID).SessionId
+foreach ($procName in @("AgyPulse", "QuotaPulse.Service", "QuotaPulse")) {
+    $running = @(Get-Process -Name $procName -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $currentSessionId })
     if ($running.Count -gt 0) {
         $running | ForEach-Object { try { $_.CloseMainWindow() | Out-Null } catch {} }
         Start-Sleep -Milliseconds 500
-        $stillRunning = @(Get-Process -Name $procName -ErrorAction SilentlyContinue)
+        $stillRunning = @(Get-Process -Name $procName -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $currentSessionId })
         if ($stillRunning.Count -gt 0) {
             $stillRunning | Stop-Process -Force -ErrorAction SilentlyContinue
             $stillRunning | Wait-Process -Timeout 3 -ErrorAction SilentlyContinue
@@ -55,34 +60,53 @@ if (Test-Path $legacyBinDir) {
     Remove-Item -Path $legacyBinDir -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-$installDir = Join-Path $env:LOCALAPPDATA "QuotaPulse\bin"
-$targetExe = Join-Path $installDir "QuotaPulse.exe"
-
 New-Item -ItemType Directory -Force -Path $installDir | Out-Null
-Copy-Item -Path $sourceExe -Destination $targetExe -Force
+Copy-Item -Path $sourceServiceExe -Destination $targetServiceExe -Force
+Copy-Item -Path $sourceAppExe -Destination $targetAppExe -Force
 
-# Registrar autostart reversible en HKCU\...\Run verificando código de salida
-& $targetExe autostart enable | Out-String | Write-Host
+# Registrar autostart HKCU\...\Run apuntando al servicio headless (QuotaPulse.Service.exe)
+& $targetAppExe autostart enable | Out-String | Write-Host
 if ($LASTEXITCODE -ne 0) {
-    throw "Fallo al registrar autostart (exit code $LASTEXITCODE)."
+    throw "Fallo al registrar autostart HKCU (exit code $LASTEXITCODE)."
 }
 
-# Crear acceso directo en Menú Inicio del usuario actual (sin UAC)
+# Registrar Tarea Programada supervisada de sesión de usuario (ONLOGON + auto-reinicio ante fallo, sin límite de tiempo)
+$taskName = "QuotaPulseService"
+try {
+    $action = New-ScheduledTaskAction -Execute $targetServiceExe -WorkingDirectory $installDir
+    $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+    $settings = New-ScheduledTaskSettingsSet `
+        -AllowStartIfOnBatteries `
+        -DontStopIfGoingOnBatteries `
+        -ExecutionTimeLimit ([TimeSpan]::Zero) `
+        -RestartCount 3 `
+        -RestartInterval (New-TimeSpan -Minutes 1) `
+        -MultipleInstances IgnoreNew `
+        -Hidden
+    Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Description "QuotaPulse Headless 5h Quota Keeper Service (Antigravity + Codex)" -Force | Out-Null
+    Write-Host "Tarea programada supervisada registrada: $taskName (ONLOGON + auto-reinicio)"
+} catch {
+    Write-Warning "No se pudo registrar Tarea Programada ($($_.Exception.Message)); HKCU\...\Run queda activo como respaldo."
+}
+
+# Acceso directo en Menú Inicio apuntando a la app visual pura (QuotaPulse.exe)
 $shortcutPath = Join-Path $startMenuDir "QuotaPulse.lnk"
 $shell = New-Object -ComObject WScript.Shell
 $shortcut = $shell.CreateShortcut($shortcutPath)
-$shortcut.TargetPath = $targetExe
-$shortcut.IconLocation = "$targetExe,0"
+$shortcut.TargetPath = $targetAppExe
+$shortcut.IconLocation = "$targetAppExe,0"
 $shortcut.WorkingDirectory = $installDir
-$shortcut.Description = "QuotaPulse — Monitor Multi-Proveedor de Cuotas 5h/Semanal (Antigravity + Codex)"
+$shortcut.Description = "QuotaPulse — Centro de Control Visual (Servicio Independiente)"
 $shortcut.Save()
 [System.Runtime.InteropServices.Marshal]::ReleaseComObject($shortcut) | Out-Null
 [System.Runtime.InteropServices.Marshal]::ReleaseComObject($shell) | Out-Null
 
-Write-Host "Instalado en ruta estable: $targetExe"
+Write-Host "Servicio instalado: $targetServiceExe"
+Write-Host "App visual instalada: $targetAppExe"
 Write-Host "Acceso directo creado: $shortcutPath"
 
 if ($StartNow) {
-    Start-Process -FilePath $targetExe -ArgumentList "--resident"
-    Write-Host "Residente QuotaPulse iniciado en bandeja del sistema."
+    Start-Process -FilePath $targetServiceExe -WorkingDirectory $installDir -WindowStyle Hidden
+    Start-Sleep -Milliseconds 1200
+    & $targetAppExe service status | Out-String | Write-Host
 }

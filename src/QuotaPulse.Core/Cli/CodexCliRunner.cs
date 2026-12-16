@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using QuotaPulse.Core.Billing;
@@ -15,15 +16,42 @@ public interface ICodexCliRunner
         string modelId,
         int timeoutSeconds,
         CancellationToken cancellationToken = default);
+
+    Task<AgyCliResult> RunCalibratedPulseAsync(
+        string modelId,
+        int timeoutSeconds,
+        int targetPercent,
+        int stepIndex,
+        CancellationToken cancellationToken = default) =>
+        RunMinimalPulseAsync(modelId, timeoutSeconds, cancellationToken);
 }
 
 public static class CodexCommandBuilder
 {
     public const string DefaultCodexPulseModel = "gpt-6.2-sol";
     public const string MinimalPulsePrompt = "Reply only: OK";
+    public const string CalibratedPulsePrompt =
+        "QuotaPulse 5h window heartbeat (do not run shell commands or read files). Reply in plain text with 24 concise numbered one-line software reliability best practices, then end with PULSE_OK.";
+    public const string CalibratedFollowUpPrompt =
+        "QuotaPulse 5h calibration follow-up (do not run shell commands or read files). Reply in plain text with 36 concise numbered one-line distributed systems reliability checks, then end with PULSE_OK.";
 
     // Modelo -> construye pulso efímero read-only validando allowlist de modelo -> ArgumentList segura
-    public static IReadOnlyList<string> BuildMinimalPulseArgs(string? modelId = null)
+    public static IReadOnlyList<string> BuildMinimalPulseArgs(string? modelId = null) =>
+        BuildPulseArgsWithPrompt(modelId, MinimalPulsePrompt);
+
+    // Modelo, objetivo y paso -> construye pulso efímero calibrado ~1% -> ArgumentList segura
+    public static IReadOnlyList<string> BuildCalibratedPulseArgs(
+        string? modelId = null,
+        int targetPercent = 1,
+        int stepIndex = 1)
+    {
+        var prompt = targetPercent <= 0
+            ? MinimalPulsePrompt
+            : (stepIndex <= 1 ? CalibratedPulsePrompt : CalibratedFollowUpPrompt);
+        return BuildPulseArgsWithPrompt(modelId, prompt);
+    }
+
+    private static IReadOnlyList<string> BuildPulseArgsWithPrompt(string? modelId, string prompt)
     {
         var candidate = string.IsNullOrWhiteSpace(modelId) ? DefaultCodexPulseModel : modelId.Trim();
         var resolvedModel = QuotaPulse.Core.Storage.QuotaPulseConfig.IsSafeModelIdentifier(candidate)
@@ -40,7 +68,7 @@ public static class CodexCommandBuilder
             "-m", resolvedModel,
             "-c", "model_reasoning_effort=\"low\"",
             "--json",
-            MinimalPulsePrompt
+            prompt
         ];
     }
 }
@@ -300,13 +328,30 @@ public sealed class ProcessCodexCliRunner : ICodexCliRunner
     }
 
     // Pulso mínimo --ephemeral -> ejecuta codex exec read-only sin OPENAI_API_KEY y con timeout -> AgyCliResult
-    public async Task<AgyCliResult> RunMinimalPulseAsync(
+    public Task<AgyCliResult> RunMinimalPulseAsync(
         string modelId,
         int timeoutSeconds,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        RunPulseArgsAsync(CodexCommandBuilder.BuildMinimalPulseArgs(modelId), timeoutSeconds, cancellationToken);
+
+    // Pulso calibrado ~1% --ephemeral -> ejecuta codex exec read-only sin guardar sesión -> AgyCliResult
+    public Task<AgyCliResult> RunCalibratedPulseAsync(
+        string modelId,
+        int timeoutSeconds,
+        int targetPercent,
+        int stepIndex,
+        CancellationToken cancellationToken = default) =>
+        RunPulseArgsAsync(
+            CodexCommandBuilder.BuildCalibratedPulseArgs(modelId, targetPercent, stepIndex),
+            timeoutSeconds,
+            cancellationToken);
+
+    private async Task<AgyCliResult> RunPulseArgsAsync(
+        IReadOnlyList<string> args,
+        int timeoutSeconds,
+        CancellationToken cancellationToken)
     {
         var sw = Stopwatch.StartNew();
-        var args = CodexCommandBuilder.BuildMinimalPulseArgs(modelId);
         var launch = ResolveLaunchSpec(args);
         if (launch is null)
         {
@@ -357,16 +402,28 @@ public sealed class ProcessCodexCliRunner : ICodexCliRunner
         return new AgyCliResult(exitCode, stdout, stderr, timedOut, sw.Elapsed);
     }
 
-    // PATH de Windows -> resuelve codex.exe o node.exe + codex.js sin cmd.exe ni inyección -> (FileName, Args)
-    private (string FileName, IReadOnlyList<string> Arguments)? ResolveLaunchSpec(IReadOnlyList<string> codexArgs)
+    // PATH de Windows -> resuelve codex.exe nativo (evitando flash de consola de codex.js) -> (FileName, Args)
+    private (string FileName, IReadOnlyList<string> Arguments)? ResolveLaunchSpec(IReadOnlyList<string> codexArgs) =>
+        ResolveLaunchSpec(
+            codexArgs,
+            _explicitExecutablePath,
+            Environment.GetEnvironmentVariable("PATH"),
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            RuntimeInformation.ProcessArchitecture);
+
+    public static (string FileName, IReadOnlyList<string> Arguments)? ResolveLaunchSpec(
+        IReadOnlyList<string> codexArgs,
+        string? explicitExecutablePath,
+        string? pathEnv,
+        string? appDataDir,
+        Architecture architecture)
     {
-        if (!string.IsNullOrWhiteSpace(_explicitExecutablePath))
+        if (!string.IsNullOrWhiteSpace(explicitExecutablePath))
         {
-            return (_explicitExecutablePath, codexArgs);
+            return (explicitExecutablePath.Trim(), codexArgs);
         }
 
-        var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-        var dirs = pathEnv
+        var dirs = (pathEnv ?? string.Empty)
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(d => d.Trim('"'))
             .Where(d => !string.IsNullOrWhiteSpace(d));
@@ -382,11 +439,20 @@ public sealed class ProcessCodexCliRunner : ICodexCliRunner
             var cmdCandidate = Path.Combine(dir, "codex.cmd");
             if (File.Exists(cmdCandidate))
             {
+                // Priorizar el binario nativo codex.exe dentro del paquete npm de plataforma:
+                // codex.js invoca spawn(codex.exe) sin windowsHide:true, lo que provoca un destello
+                // de consola visible en Windows cuando node.exe corre bajo CreateNoWindow=true.
+                var nativeExe = TryResolveNpmNativeCodexExe(dir, appDataDir, architecture);
+                if (nativeExe is not null)
+                {
+                    return (nativeExe, codexArgs);
+                }
+
                 var jsEntry = Path.Combine(dir, "node_modules", "@openai", "codex", "bin", "codex.js");
-                if (!File.Exists(jsEntry))
+                if (!File.Exists(jsEntry) && !string.IsNullOrWhiteSpace(appDataDir))
                 {
                     var appDataNpm = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                        appDataDir,
                         "npm", "node_modules", "@openai", "codex", "bin", "codex.js");
                     if (File.Exists(appDataNpm))
                     {
@@ -408,6 +474,53 @@ public sealed class ProcessCodexCliRunner : ICodexCliRunner
         return null;
     }
 
+    private static string? TryResolveNpmNativeCodexExe(string shimDir, string? appDataDir, Architecture architecture)
+    {
+        var (platformPkg, targetTriple) = architecture == Architecture.Arm64
+            ? ("codex-win32-arm64", "aarch64-pc-windows-msvc")
+            : ("codex-win32-x64", "x86_64-pc-windows-msvc");
+
+        var nodeModulesRoots = new List<string>(2)
+        {
+            Path.Combine(shimDir, "node_modules")
+        };
+
+        if (!string.IsNullOrWhiteSpace(appDataDir))
+        {
+            var appDataModules = Path.Combine(appDataDir, "npm", "node_modules");
+            if (!string.Equals(appDataModules, nodeModulesRoots[0], StringComparison.OrdinalIgnoreCase))
+            {
+                nodeModulesRoots.Add(appDataModules);
+            }
+        }
+
+        foreach (var root in nodeModulesRoots)
+        {
+            // 1. Layout hoisted de npm (@openai/codex-win32-x64 junto a @openai/codex)
+            var hoisted = Path.Combine(root, "@openai", platformPkg, "vendor", targetTriple, "bin", "codex.exe");
+            if (File.Exists(hoisted))
+            {
+                return hoisted;
+            }
+
+            // 2. Layout anidado de npm/nvm (@openai/codex/node_modules/@openai/codex-win32-x64)
+            var nested = Path.Combine(root, "@openai", "codex", "node_modules", "@openai", platformPkg, "vendor", targetTriple, "bin", "codex.exe");
+            if (File.Exists(nested))
+            {
+                return nested;
+            }
+
+            // 3. Layout vendor heredado (@openai/codex/vendor/<triple>/bin/codex.exe)
+            var vendored = Path.Combine(root, "@openai", "codex", "vendor", targetTriple, "bin", "codex.exe");
+            if (File.Exists(vendored))
+            {
+                return vendored;
+            }
+        }
+
+        return null;
+    }
+
     // Proceso hijo -> construye StartInfo removiendo OPENAI_API_KEY y CODEX_API_KEY -> Process seguro
     private static Process CreateSafeProcess(string fileName, IReadOnlyList<string> arguments, bool redirectStdin)
     {
@@ -418,6 +531,7 @@ public sealed class ProcessCodexCliRunner : ICodexCliRunner
                 FileName = fileName,
                 UseShellExecute = false,
                 CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden,
                 RedirectStandardInput = redirectStdin,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,

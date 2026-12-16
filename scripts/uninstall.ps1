@@ -4,20 +4,26 @@
 
 $ErrorActionPreference = "Stop"
 $installDir = Join-Path $env:LOCALAPPDATA "QuotaPulse\bin"
-$targetExe = Join-Path $installDir "QuotaPulse.exe"
+$targetAppExe = Join-Path $installDir "QuotaPulse.exe"
 
-if (Test-Path $targetExe) {
+if (Test-Path $targetAppExe) {
     $prevPref = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
-        & $targetExe shutdown | Out-Null
-        & $targetExe autostart disable | Out-Null
+        & $targetAppExe service stop | Out-Null
+        & $targetAppExe autostart disable | Out-Null
     } catch {}
     $ErrorActionPreference = $prevPref
     Start-Sleep -Milliseconds 700
 }
 
-foreach ($procName in @("QuotaPulse", "AgyPulse")) {
+try {
+    if (Get-ScheduledTask -TaskName "QuotaPulseService" -ErrorAction SilentlyContinue) {
+        Unregister-ScheduledTask -TaskName "QuotaPulseService" -Confirm:$false -ErrorAction SilentlyContinue
+    }
+} catch {}
+
+foreach ($procName in @("QuotaPulse.Service", "QuotaPulse", "AgyPulse")) {
     $stillRunning = @(Get-Process -Name $procName -ErrorAction SilentlyContinue)
     if ($stillRunning.Count -gt 0) {
         $stillRunning | Stop-Process -Force -ErrorAction SilentlyContinue
@@ -48,7 +54,7 @@ if ($PurgeData) {
     if (Test-Path $dataDir) {
         Remove-Item -Path $dataDir -Recurse -Force
     }
-    Write-Host "QuotaPulse desinstalado por completo (incluyendo datos/logs locales)."
+    Write-Host "QuotaPulse (servicio + app visual + datos) desinstalado por completo."
 } else {
-    Write-Host "QuotaPulse desinstalado limpiamente (autostart, acceso directo y binarios removidos; datos conservados en %LOCALAPPDATA%\QuotaPulse)."
+    Write-Host "QuotaPulse desinstalado limpiamente (tarea programada, autostart, acceso directo y binarios removidos; datos conservados en %LOCALAPPDATA%\QuotaPulse)."
 }

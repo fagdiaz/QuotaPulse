@@ -16,6 +16,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\QuotaPulse.Core\QuotaPulse.Core.csproj" />
+    <ProjectReference Include="..\..\src\QuotaPulse.Service\QuotaPulse.Service.csproj" />
     <ProjectReference Include="..\..\src\QuotaPulse.App\QuotaPulse.App.csproj" />
   </ItemGroup>
 </Project>

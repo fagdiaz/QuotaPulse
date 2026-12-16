@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using QuotaPulse.App.Forms;
 using QuotaPulse.App.Tray;
 using QuotaPulse.Core.Billing;
@@ -380,6 +381,67 @@ public sealed class CodexProviderAndPlanTelemetryTests
             Assert.False(evalAll.BillingResult.IsAllowed);
             Assert.Equal(BillingBlockReason.BlockedCodexApiKeyEnvDetected, evalAll.BillingResult.Reason);
             Assert.False(evalAll.QuotaSnapshot?.CodexPlan?.IsActiveSubscription ?? false);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ProcessCodexCliRunner_PrefersNativeNpmCodexExeOverNodeWrapper_ToPreventConsoleFlash()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "qp-codex-resolve-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            // Layout 1: hoisted npm (@openai/codex-win32-x64)
+            var hoistedDir = Path.Combine(root, "npm-hoisted");
+            Directory.CreateDirectory(hoistedDir);
+            File.WriteAllText(Path.Combine(hoistedDir, "codex.cmd"), "@echo off");
+            var hoistedJs = Path.Combine(hoistedDir, "node_modules", "@openai", "codex", "bin", "codex.js");
+            Directory.CreateDirectory(Path.GetDirectoryName(hoistedJs)!);
+            File.WriteAllText(hoistedJs, "// wrapper");
+            var hoistedNative = Path.Combine(hoistedDir, "node_modules", "@openai", "codex-win32-x64", "vendor", "x86_64-pc-windows-msvc", "bin", "codex.exe");
+            Directory.CreateDirectory(Path.GetDirectoryName(hoistedNative)!);
+            File.WriteAllBytes(hoistedNative, [0x4D, 0x5A]);
+
+            var specHoisted = ProcessCodexCliRunner.ResolveLaunchSpec(
+                ["app-server", "--stdio"], null, hoistedDir, null, Architecture.X64);
+            Assert.NotNull(specHoisted);
+            Assert.Equal(hoistedNative, specHoisted!.Value.FileName);
+            Assert.Equal(["app-server", "--stdio"], specHoisted.Value.Arguments);
+
+            // Layout 2: nested npm/nvm (@openai/codex/node_modules/@openai/codex-win32-x64)
+            var nestedDir = Path.Combine(root, "npm-nested");
+            Directory.CreateDirectory(nestedDir);
+            File.WriteAllText(Path.Combine(nestedDir, "codex.cmd"), "@echo off");
+            var nestedJs = Path.Combine(nestedDir, "node_modules", "@openai", "codex", "bin", "codex.js");
+            Directory.CreateDirectory(Path.GetDirectoryName(nestedJs)!);
+            File.WriteAllText(nestedJs, "// wrapper");
+            var nestedNative = Path.Combine(nestedDir, "node_modules", "@openai", "codex", "node_modules", "@openai", "codex-win32-x64", "vendor", "x86_64-pc-windows-msvc", "bin", "codex.exe");
+            Directory.CreateDirectory(Path.GetDirectoryName(nestedNative)!);
+            File.WriteAllBytes(nestedNative, [0x4D, 0x5A]);
+
+            var specNested = ProcessCodexCliRunner.ResolveLaunchSpec(
+                ["app-server", "--stdio"], null, nestedDir, null, Architecture.X64);
+            Assert.NotNull(specNested);
+            Assert.Equal(nestedNative, specNested!.Value.FileName);
+            Assert.Equal(["app-server", "--stdio"], specNested.Value.Arguments);
+
+            // Layout 3: fallback to node + codex.js only when native binary is absent
+            var fallbackDir = Path.Combine(root, "npm-fallback");
+            Directory.CreateDirectory(fallbackDir);
+            File.WriteAllText(Path.Combine(fallbackDir, "codex.cmd"), "@echo off");
+            var fallbackJs = Path.Combine(fallbackDir, "node_modules", "@openai", "codex", "bin", "codex.js");
+            Directory.CreateDirectory(Path.GetDirectoryName(fallbackJs)!);
+            File.WriteAllText(fallbackJs, "// wrapper");
+
+            var specFallback = ProcessCodexCliRunner.ResolveLaunchSpec(
+                ["app-server", "--stdio"], null, fallbackDir, null, Architecture.X64);
+            Assert.NotNull(specFallback);
+            Assert.Equal("node.exe", specFallback!.Value.FileName);
+            Assert.Equal([fallbackJs, "app-server", "--stdio"], specFallback.Value.Arguments);
         }
         finally
         {

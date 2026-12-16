@@ -5,6 +5,8 @@ namespace QuotaPulse.Core.Pulse;
 public sealed class PulseSchedulerHost : IAsyncDisposable
 {
     private static readonly TimeSpan MaxSleepSlice = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan WakeProbeSlice = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan ResumeJumpThreshold = TimeSpan.FromSeconds(45);
 
     private readonly PulseEngine _engine;
     private readonly TimeProvider _timeProvider;
@@ -88,13 +90,32 @@ public sealed class PulseSchedulerHost : IAsyncDisposable
                 waitDuration = TimeSpan.FromMinutes(5);
             }
 
-            try
+            var remainingWait = waitDuration;
+            while (remainingWait > TimeSpan.Zero && !ct.IsCancellationRequested)
             {
-                await _wakeSignal.WaitAsync(waitDuration, ct).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                break;
+                var slice = remainingWait > WakeProbeSlice ? WakeProbeSlice : remainingWait;
+                var beforeSleepUtc = _timeProvider.GetUtcNow();
+                try
+                {
+                    var signaled = await _wakeSignal.WaitAsync(slice, ct).ConfigureAwait(false);
+                    if (signaled)
+                    {
+                        break;
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+
+                // Detecta salto de reloj UTC por suspensión/hibernación sin requerir WinForms SystemEvents
+                var elapsedWall = _timeProvider.GetUtcNow() - beforeSleepUtc;
+                if (elapsedWall - slice > ResumeJumpThreshold)
+                {
+                    break;
+                }
+
+                remainingWait -= slice;
             }
         }
     }

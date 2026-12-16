@@ -1,4 +1,4 @@
-
+﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
@@ -10,6 +10,8 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "QuotaPulse.Tests", "tests\QuotaPulse.Tests\QuotaPulse.Tests.csproj", "{B14822FE-80A9-4F6D-AC6F-AA908D985694}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "QuotaPulse.App", "src\QuotaPulse.App\QuotaPulse.App.csproj", "{B90F16E5-3B30-4C9A-956B-128DC4028715}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "QuotaPulse.Service", "src\QuotaPulse.Service\QuotaPulse.Service.csproj", "{EA067FF4-9D0D-4F07-A1F5-7DA44126DFB0}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -57,6 +59,18 @@ Global
 		{B90F16E5-3B30-4C9A-956B-128DC4028715}.Release|x64.Build.0 = Release|Any CPU
 		{B90F16E5-3B30-4C9A-956B-128DC4028715}.Release|x86.ActiveCfg = Release|Any CPU
 		{B90F16E5-3B30-4C9A-956B-128DC4028715}.Release|x86.Build.0 = Release|Any CPU
+		{EA067FF4-9D0D-4F07-A1F5-7DA44126DFB0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EA067FF4-9D0D-4F07-A1F5-7DA44126DFB0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EA067FF4-9D0D-4F07-A1F5-7DA44126DFB0}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{EA067FF4-9D0D-4F07-A1F5-7DA44126DFB0}.Debug|x64.Build.0 = Debug|Any CPU
+		{EA067FF4-9D0D-4F07-A1F5-7DA44126DFB0}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{EA067FF4-9D0D-4F07-A1F5-7DA44126DFB0}.Debug|x86.Build.0 = Debug|Any CPU
+		{EA067FF4-9D0D-4F07-A1F5-7DA44126DFB0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EA067FF4-9D0D-4F07-A1F5-7DA44126DFB0}.Release|Any CPU.Build.0 = Release|Any CPU
+		{EA067FF4-9D0D-4F07-A1F5-7DA44126DFB0}.Release|x64.ActiveCfg = Release|Any CPU
+		{EA067FF4-9D0D-4F07-A1F5-7DA44126DFB0}.Release|x64.Build.0 = Release|Any CPU
+		{EA067FF4-9D0D-4F07-A1F5-7DA44126DFB0}.Release|x86.ActiveCfg = Release|Any CPU
+		{EA067FF4-9D0D-4F07-A1F5-7DA44126DFB0}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -65,5 +79,6 @@ Global
 		{0590D04D-5C1F-40E2-8540-17D533D2CAE0} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{B14822FE-80A9-4F6D-AC6F-AA908D985694} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{B90F16E5-3B30-4C9A-956B-128DC4028715} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{EA067FF4-9D0D-4F07-A1F5-7DA44126DFB0} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

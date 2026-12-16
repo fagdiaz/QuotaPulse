@@ -31,7 +31,7 @@ internal static class Program
     private static int Main(string[] args)
     {
         var command = args.Length > 0 ? args[0].Trim().ToLowerInvariant() : string.Empty;
-        var isCliVerb = command is "status" or "pulse-now" or "pause" or "resume" or "autostart" or "shutdown" or "--help" or "-h";
+        var isCliVerb = command is "status" or "pulse-now" or "pause" or "resume" or "autostart" or "shutdown" or "service" or "--help" or "-h";
 
         if (isCliVerb)
         {
@@ -50,25 +50,24 @@ internal static class Program
             }
         }
 
-        var startHiddenResident = command is "--resident" or "resident";
         var pipeName = IpcPipeName.ForCurrentUser();
-        var mutexName = IpcPipeName.MutexForCurrentUser();
-
-        using var instanceMutex = new Mutex(initiallyOwned: true, mutexName, out var createdNew);
-        if (!createdNew)
+        if (command is "--resident" or "resident")
         {
-            // Ya existe un residente activo: solicitar por IPC abrir la ventana (si no es --resident) y salir
-            if (!startHiddenResident)
-            {
-                _ = ResidentIpcClient.SendAsync(pipeName, new IpcRequest("show-ui")).GetAwaiter().GetResult();
-            }
+            // Compatibilidad heredada: delega al servicio headless independiente sin abrir ventana
+            var startOp = ServiceLifecycleManager.StartServiceAsync(pipeName).GetAwaiter().GetResult();
+            return startOp.Success ? 0 : 1;
+        }
 
+        var uiMutexName = IpcPipeName.UiMutexForCurrentUser();
+        using var uiMutex = new Mutex(initiallyOwned: true, uiMutexName, out var createdUi);
+        if (!createdUi)
+        {
             return 0;
         }
 
         ApplicationConfiguration.Initialize();
-        using var context = new ResidentApplicationContext(pipeName, openWindowOnStart: !startHiddenResident);
-        Application.Run(context);
+        using var visualContext = new VisualClientApplicationContext(pipeName);
+        Application.Run(visualContext);
         return 0;
     }
 
@@ -81,18 +80,22 @@ internal static class Program
 
         if (verb is "--help" or "-h")
         {
-            Console.WriteLine("QuotaPulse.exe — Residente Multi-Proveedor de Cuotas 5h/Semanal (Antigravity + Codex)");
+            Console.WriteLine("QuotaPulse.exe — Cliente Visual y CLI del Servicio Multi-Proveedor (Antigravity + Codex)");
             Console.WriteLine("Uso:");
-            Console.WriteLine("  QuotaPulse.exe                   Abre la ventana (o inicia residente + ventana)");
-            Console.WriteLine("  QuotaPulse.exe --resident        Inicia residente minimizado en bandeja");
-            Console.WriteLine("  QuotaPulse.exe ui                Abre la ventana del Centro de Control");
-            Console.WriteLine("  QuotaPulse.exe status [--json]   Muestra planes activos, cuotas 5h/semanal y escudos");
-            Console.WriteLine("  QuotaPulse.exe pulse-now [--pool gemini|claude|codex|all]  Pulso manual seguro");
+            Console.WriteLine("  QuotaPulse.exe                              Abre el Centro de Control Visual (no detiene el servicio al cerrar)");
+            Console.WriteLine("  QuotaPulse.exe service <status|start|stop|restart> [--json]  Controla QuotaPulse.Service.exe");
+            Console.WriteLine("  QuotaPulse.exe status [--json]              Muestra estado del servicio, planes activos, cuotas y escudos");
+            Console.WriteLine("  QuotaPulse.exe pulse-now [--pool gemini|claude|codex|all]  Pulso manual calibrado ~1%");
             Console.WriteLine("  QuotaPulse.exe pause [--minutes N] [--pool ...]            Pausa pulsos automáticos");
             Console.WriteLine("  QuotaPulse.exe resume [--pool gemini|claude|codex|all]     Reanuda y reinicia disyuntores");
             Console.WriteLine("  QuotaPulse.exe autostart <enable|disable|status>");
-            Console.WriteLine("  QuotaPulse.exe shutdown          Detiene limpiamente el residente en ejecución");
+            Console.WriteLine("  QuotaPulse.exe shutdown                     Detiene limpiamente QuotaPulse.Service.exe");
             return 0;
+        }
+
+        if (verb == "service")
+        {
+            return await HandleServiceCliAsync(args, pipeName, asJson).ConfigureAwait(false);
         }
 
         if (verb == "autostart")
@@ -180,23 +183,61 @@ internal static class Program
         return 0;
     }
 
-    // Subcomando autostart -> habilita, deshabilita o consulta HKCU Run -> código salida
+    // Subcomando service -> consulta, inicia, detiene o reinicia QuotaPulse.Service.exe -> código salida
+    private static async Task<int> HandleServiceCliAsync(string[] args, string pipeName, bool asJson)
+    {
+        var action = args.Length > 1 ? args[1].Trim().ToLowerInvariant() : "status";
+        ServiceOperationResult op = action switch
+        {
+            "start" => await ServiceLifecycleManager.StartServiceAsync(pipeName).ConfigureAwait(false),
+            "stop" => await ServiceLifecycleManager.StopServiceAsync(pipeName).ConfigureAwait(false),
+            "restart" => await ServiceLifecycleManager.RestartServiceAsync(pipeName).ConfigureAwait(false),
+            _ => await BuildServiceStatusOpAsync(pipeName).ConfigureAwait(false)
+        };
+
+        if (asJson)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(op, CliJsonOptions));
+        }
+        else
+        {
+            Console.WriteLine(op.Message);
+        }
+
+        return op.Success ? 0 : 1;
+    }
+
+    private static async Task<ServiceOperationResult> BuildServiceStatusOpAsync(string pipeName)
+    {
+        var health = await ServiceLifecycleManager.GetHealthAsync(pipeName).ConfigureAwait(false);
+        var msg = health.IsRunning
+            ? $"Servicio QuotaPulse: ACTIVO · Corriendo (PID {health.Pid} · Uptime {ServiceLifecycleManager.FormatUptime(health.UptimeSeconds)} · v{health.Version})"
+            : "Servicio QuotaPulse: DETENIDO (usa 'QuotaPulse.exe service start' o el botón Iniciar Servicio)";
+        return new ServiceOperationResult(health.IsRunning, msg, health);
+    }
+
+    // Subcomando autostart -> habilita, deshabilita o consulta HKCU Run apuntando al servicio -> código salida
     private static int HandleAutostartCli(string[] args, bool asJson)
     {
         var action = args.Length > 1 ? args[1].Trim().ToLowerInvariant() : "status";
         var manager = new RegistryRunAutostartManager();
-        var exePath = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName ?? "QuotaPulse.exe";
+        var serviceExe = ServiceLifecycleManager.ResolveServiceExecutablePath(Environment.ProcessPath)
+            ?? Environment.ProcessPath
+            ?? Process.GetCurrentProcess().MainModule?.FileName
+            ?? "QuotaPulse.Service.exe";
+        var isDedicatedService = serviceExe.EndsWith(ServiceLifecycleManager.ServiceExecutableName, StringComparison.OrdinalIgnoreCase);
 
         string msg;
         if (action == "enable")
         {
-            var cmd = manager.Enable(exePath);
-            msg = $"Autostart habilitado: {cmd}";
+            var cmd = manager.Enable(serviceExe, arguments: isDedicatedService ? null : "--resident");
+            msg = $"Autostart del servicio habilitado: {cmd}";
         }
         else if (action == "disable")
         {
             var removed = manager.Disable();
-            msg = removed ? "Autostart deshabilitado limpiamente." : "Autostart ya estaba deshabilitado.";
+            var taskRemoved = ServiceLifecycleManager.TryDeleteScheduledTask();
+            msg = (removed || taskRemoved) ? "Autostart (HKCU y tarea programada) deshabilitado limpiamente." : "Autostart ya estaba deshabilitado.";
         }
         else
         {
@@ -284,7 +325,11 @@ internal static class Program
         }
 
         var st = response.State;
-        Console.WriteLine($"Estado: {st?.LastStatus} | Residente PID: {(response.ResidentPid?.ToString() ?? "offline")}");
+        var health = response.ServiceHealth;
+        var svcLine = health is { IsRunning: true }
+            ? $"ACTIVO (PID {health.Pid} · Uptime {ServiceLifecycleManager.FormatUptime(health.UptimeSeconds)})"
+            : (response.ResidentPid.HasValue ? $"ACTIVO (PID {response.ResidentPid})" : "DETENIDO (offline)");
+        Console.WriteLine($"Servicio: {svcLine} | Estado Motor: {st?.LastStatus}");
         Console.WriteLine($"Detalle: {response.Message}");
         Console.WriteLine($"Planes vigentes: Antigravity = {st?.AntigravityPlan?.PlanName ?? "N/D"} | Codex = {st?.CodexPlan?.PlanName ?? "N/D"}");
         Console.WriteLine($"Escudo AGY: {st?.LastBillingSummary}");

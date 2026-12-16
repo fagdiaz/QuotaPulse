@@ -29,11 +29,13 @@ public sealed class RegistryRunAutostartManager
     public bool IsEnabled() => !string.IsNullOrWhiteSpace(GetRegisteredCommand());
 
     // Ruta del ejecutable -> registra inicio automático en sesión de usuario sin UAC -> comando guardado
-    public string Enable(string executablePath)
+    public string Enable(string executablePath, string? arguments = "--resident")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(executablePath);
         var fullPath = Path.GetFullPath(executablePath);
-        var command = $"\"{fullPath}\" --resident";
+        var command = string.IsNullOrWhiteSpace(arguments)
+            ? $"\"{fullPath}\""
+            : $"\"{fullPath}\" {arguments.Trim()}";
 
         using var key = Registry.CurrentUser.CreateSubKey(_subKeyPath, writable: true)
             ?? throw new InvalidOperationException($"No se pudo abrir/crear HKCU\\{_subKeyPath}.");
