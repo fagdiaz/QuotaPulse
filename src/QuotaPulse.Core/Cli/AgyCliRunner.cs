@@ -23,7 +23,7 @@ public interface IAgyCliRunner
 
 public static class AgyCommandBuilder
 {
-    public const string DefaultPulseModel = "gemini-4-hydrogen-low";
+    public const string DefaultPulseModel = "gemini-4-neon-low";
     public const string DefaultClaudePulseModel = "claude-sonnet-5-5-low";
     public const string HardLockedNoCreditsSettingsJson = "{\"useG1Credits\":false}";
     public const string MinimalPulsePrompt = "Reply only: OK";
@@ -49,10 +49,25 @@ public static class AgyCommandBuilder
         double targetFraction = 0.01,
         int stepIndex = 1)
     {
-        var prompt = targetFraction < 0.005
-            ? MinimalPulsePrompt
-            : (stepIndex <= 1 ? CalibratedPulsePrompt : CalibratedFollowUpPrompt);
-        return BuildPulseArgsWithPrompt(modelId, printTimeoutSeconds, prompt);
+        var resolvedModel = string.IsNullOrWhiteSpace(modelId) ? DefaultPulseModel : modelId.Trim();
+        var isNeonTier = resolvedModel.Contains("neon", StringComparison.OrdinalIgnoreCase);
+
+        string prompt;
+        if (targetFraction < 0.005)
+        {
+            prompt = MinimalPulsePrompt;
+        }
+        else if (isNeonTier)
+        {
+            // gemini-4-neon-low consume ~1.25% permanente con MinimalPulsePrompt; escalar solo en paso > 1
+            prompt = stepIndex <= 1 ? MinimalPulsePrompt : CalibratedPulsePrompt;
+        }
+        else
+        {
+            prompt = stepIndex <= 1 ? CalibratedPulsePrompt : CalibratedFollowUpPrompt;
+        }
+
+        return BuildPulseArgsWithPrompt(resolvedModel, printTimeoutSeconds, prompt);
     }
 
     private static IReadOnlyList<string> BuildPulseArgsWithPrompt(

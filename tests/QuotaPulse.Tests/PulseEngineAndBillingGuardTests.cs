@@ -275,7 +275,7 @@ public sealed class PulseEngineAndBillingGuardTests
         var pulseArgs = runner.Invocations[1];
         Assert.Contains("--settings", pulseArgs);
         Assert.Contains(AgyCommandBuilder.HardLockedNoCreditsSettingsJson, pulseArgs);
-        Assert.Contains("gemini-4-hydrogen-low", pulseArgs);
+        Assert.Contains("gemini-4-neon-low", pulseArgs);
         Assert.Equal(["conversations", "clean", "-y", "conv-pulse-001"], runner.Invocations[2]);
     }
 

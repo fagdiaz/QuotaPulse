@@ -154,7 +154,7 @@ public sealed class DualPoolClaudeAndUiOverhaulTests
 
         Assert.True(cfg.GeminiPoolEnabled);
         Assert.True(cfg.ClaudePoolEnabled);
-        Assert.Equal("gemini-4-hydrogen-low", cfg.GeminiPulseModelId);
+        Assert.Equal(AgyCommandBuilder.DefaultPulseModel, cfg.GeminiPulseModelId);
         Assert.Equal(AgyCommandBuilder.DefaultClaudePulseModel, cfg.ClaudePulseModelId);
         Assert.True(st.GetEffectiveGeminiState().CircuitBreakerTripped);
         Assert.False(st.GetEffectiveClaudeState().CircuitBreakerTripped);

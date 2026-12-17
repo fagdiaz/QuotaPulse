@@ -1,7 +1,7 @@
-# Estado de Continuidad y Handoff Operativo — QuotaPulse (`v2.1.0`, 2026-12-15)
+# Estado de Continuidad y Handoff Operativo — QuotaPulse (`v2.1.1`, 2026-12-17)
 
-- **Handoff ID:** `GOB-20261215-03`
-- **Repositorio remoto:** `https://github.com/fagdiaz/QuotaPulse.git` (`master`, último tag pusheado `v2.0.0`; `v2.1.0` listo en árbol local limpio pendiente de autorización para commit/push)
+- **Handoff ID:** `GOB-20261217-01`
+- **Repositorio remoto:** `https://github.com/fagdiaz/QuotaPulse.git` (`master` en `ad9d088`, tag `v2.1.0`; hotfix `v2.1.1` verificado localmente pendiente de commit/push)
 - **Repositorio local:** `F:\08 - Desarrollo\QuotaPulse`
 - **Constitución vigente:** `v1.2.0` (`.specify/memory/constitution.md`) — Doctrina **CLI-First obligatoria** para agentes independientes, **pulso calibrado `~1 %`** con verificación real de reloj 5h y **servicio headless desacoplado + app visual pura**.
 - **Estado del Portafolio (`docs/project_docs/ROADMAP.md`):** **`11 / 11` hitos cerrados (`100.0 %`)** — `Spec 009` (`GOB-20261215-S009-R2` `RATIFICADO`) y `Spec 010` (`GOB-20261215-S010-R2` `RATIFICADO`).

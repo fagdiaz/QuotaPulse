@@ -23,11 +23,15 @@ foreach ($existingCli in @($targetAppExe, $legacyExe)) {
         $prevPref = $ErrorActionPreference
         $ErrorActionPreference = "Continue"
         try {
-            & $existingCli shutdown | Out-Null
-            if ($existingCli -eq $legacyExe) { & $existingCli autostart disable | Out-Null }
+            if ($existingCli -eq $targetAppExe) {
+                & $existingCli service stop | Out-Null
+            } else {
+                & $existingCli shutdown | Out-Null
+                & $existingCli autostart disable | Out-Null
+            }
         } catch {}
         $ErrorActionPreference = $prevPref
-        Start-Sleep -Milliseconds 600
+        Start-Sleep -Milliseconds 800
     }
 }
 
@@ -36,11 +40,12 @@ foreach ($procName in @("AgyPulse", "QuotaPulse.Service", "QuotaPulse")) {
     $running = @(Get-Process -Name $procName -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $currentSessionId })
     if ($running.Count -gt 0) {
         $running | ForEach-Object { try { $_.CloseMainWindow() | Out-Null } catch {} }
-        Start-Sleep -Milliseconds 500
+        Start-Sleep -Milliseconds 600
         $stillRunning = @(Get-Process -Name $procName -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $currentSessionId })
         if ($stillRunning.Count -gt 0) {
             $stillRunning | Stop-Process -Force -ErrorAction SilentlyContinue
-            $stillRunning | Wait-Process -Timeout 3 -ErrorAction SilentlyContinue
+            $stillRunning | Wait-Process -Timeout 5 -ErrorAction SilentlyContinue
+            Start-Sleep -Milliseconds 400
         }
     }
 }

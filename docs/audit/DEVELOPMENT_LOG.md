@@ -4,6 +4,13 @@
 
 ---
 
+## 2026-12-17 · `GOB-20261217-01` — Hotfix `v2.1.1` (Calibración Real de Pulso Gemini: `gemini-4-neon-low` + Settle `12s`)
+
+- **Agente / Pool / Modelo:** `Local AGY (Pool B)` · `Gemini 4 Neon (High)` + Auditoría Independiente CLI (`GOB-20261217-V211-AUDIT`).
+- **Diagnóstico Empírico (`pulse-ledger.jsonl` + medición `T+3s` vs `T+15s`):** `gemini-4-hydrogen-low` generaba una retención temporal del servidor de `~0,93 %` (mostrando `98,99 %` / `1,01 %` a los `3s`), que engañaba al motor y luego se liberaba dejando el consumo real en **`0,08 %` (`99,92 %` → redondeado a `100 %` en la UI)**. La prueba controlada con **`gemini-4-neon-low`** (`"Reply only: OK"`, `--settings {"useG1Credits":false}`) confirmó consumo permanente asentado de **`1,25 %`** (`T+15s`, sin rebote), alineado con Claude (`1,44 %`) y Codex (`1,0 %`).
+- **Alcance Ejecutado:** Cambio de `AgyCommandBuilder.DefaultPulseModel` a `gemini-4-neon-low` con `MinimalPulsePrompt` en Paso 1 (`CalibratedPulsePrompt` solo en Paso > 1; Claude intacto), aumento de `PostPulseSettleDelayMs` de `3000 ms` → `12000 ms` (techo `20000 ms`) en `StorageServices.cs`, versión `2.1.1` en `Directory.Build.props`, y prueba de regresión en `CalibratedPulseAndResetVerificationTests.cs`.
+- **Evidencia Verificada:** `dotnet build QuotaPulse.sln -c Release` (`0` warnings/errors); `55/55` xUnit PASS (`0` tokens reales); `speckit-stabilize` `7/7` PASS; publicación, reinstalación y `QuotaPulse.Service.exe v2.1.1` verificado activo en vivo.
+
 ## 2026-12-15 · `GOB-20261215-03` — Cierre `Spec 010` (`QuotaPulse v2.1.0`: Servicio Headless `QuotaPulse.Service.exe` + App Visual Pura `QuotaPulse.exe`)
 
 - **Agente / Pool / Modelo:** `Local AGY (Pool B)` · `Gemini 4 Neon (High)` + Auditoría Independiente CLI (`agy --model gemini-4-neon-medium --sandbox ... --print`, `GOB-20261215-S010-AUDIT` + `R2` `RATIFICADO`).

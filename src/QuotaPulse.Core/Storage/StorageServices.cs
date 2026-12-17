@@ -26,7 +26,7 @@ public sealed record QuotaPulseConfig
     public int CodexTargetPulsePercent { get; init; } = 1;
     public int CodexMaxAllowedDeltaPercent { get; init; } = 3;
     public int MaxCalibrationStepsPerPulse { get; init; } = 3;
-    public int PostPulseSettleDelayMs { get; init; } = 3000;
+    public int PostPulseSettleDelayMs { get; init; } = 12000;
     public int GraceBufferSeconds { get; init; } = 35;
     public string PulseModelId { get; init; } = Cli.AgyCommandBuilder.DefaultPulseModel;
     public string GeminiPulseModelId { get; init; } = Cli.AgyCommandBuilder.DefaultPulseModel;
@@ -94,7 +94,7 @@ public sealed record QuotaPulseConfig
             CodexTargetPulsePercent = clampedCodexTarget,
             CodexMaxAllowedDeltaPercent = Math.Clamp(CodexMaxAllowedDeltaPercent, minSafeCodexCeiling, HardMaxCodexDeltaPercent),
             MaxCalibrationStepsPerPulse = Math.Clamp(MaxCalibrationStepsPerPulse, 1, HardMaxCalibrationSteps),
-            PostPulseSettleDelayMs = Math.Clamp(PostPulseSettleDelayMs, 0, 10_000),
+            PostPulseSettleDelayMs = Math.Clamp(PostPulseSettleDelayMs, 0, 20_000),
             GraceBufferSeconds = Math.Clamp(GraceBufferSeconds, 10, 300),
             PulseTimeoutSeconds = Math.Clamp(PulseTimeoutSeconds, 10, 120),
             ActiveStartHourLocal = Math.Clamp(ActiveStartHourLocal, 0, 23),

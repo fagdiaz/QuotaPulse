@@ -83,8 +83,8 @@ public sealed class CalibratedPulseAndResetVerificationTests
         Assert.Equal(14500, result.PulseTokens);
         Assert.True(result.CleanupSucceeded);
         Assert.Equal(7, runner.Invocations.Count);
-        Assert.Contains(AgyCommandBuilder.CalibratedPulsePrompt, runner.Invocations[1]);
-        Assert.Contains(AgyCommandBuilder.CalibratedFollowUpPrompt, runner.Invocations[4]);
+        Assert.Contains(AgyCommandBuilder.MinimalPulsePrompt, runner.Invocations[1]);
+        Assert.Contains(AgyCommandBuilder.CalibratedPulsePrompt, runner.Invocations[4]);
     }
 
     [Fact]
@@ -229,5 +229,21 @@ public sealed class CalibratedPulseAndResetVerificationTests
 
         Assert.Equal(PulseEngineStatus.CircuitBreakerTripped, result.Status);
         Assert.True(result.GeminiState?.CircuitBreakerTripped);
+    }
+
+    [Fact]
+    public void Spec009_GeminiDefaultUsesNeonLowAndTwelveSecondSettleDelay_ToAvoidTransientHoldRebound()
+    {
+        var cfg = new QuotaPulseConfig().Normalize();
+        Assert.Equal("gemini-4-neon-low", cfg.GeminiPulseModelId);
+        Assert.Equal(12000, cfg.PostPulseSettleDelayMs);
+
+        var step1 = AgyCommandBuilder.BuildCalibratedPulseArgs(cfg.GeminiPulseModelId, 45, 0.01, stepIndex: 1);
+        var step2 = AgyCommandBuilder.BuildCalibratedPulseArgs(cfg.GeminiPulseModelId, 45, 0.01, stepIndex: 2);
+        Assert.Contains(AgyCommandBuilder.MinimalPulsePrompt, step1);
+        Assert.Contains(AgyCommandBuilder.CalibratedPulsePrompt, step2);
+
+        var claudeStep1 = AgyCommandBuilder.BuildCalibratedPulseArgs(cfg.ClaudePulseModelId, 45, 0.01, stepIndex: 1);
+        Assert.Contains(AgyCommandBuilder.CalibratedPulsePrompt, claudeStep1);
     }
 }
