@@ -123,11 +123,42 @@ public static class AgyCommandBuilder
 
 public sealed class ProcessAgyCliRunner : IAgyCliRunner
 {
+    public const string DisableAutoUpdateEnvVar = "AGY_CLI_DISABLE_AUTO_UPDATE";
+
     private readonly string _executablePath;
 
     public ProcessAgyCliRunner(string executablePath = "agy")
     {
         _executablePath = string.IsNullOrWhiteSpace(executablePath) ? "agy" : executablePath;
+    }
+
+    // Ejecutable y args -> configura ProcessStartInfo oculto y desactiva auto-updater de agy -> evita destello de consola
+    public static ProcessStartInfo CreateStartInfo(string executablePath, IReadOnlyList<string> arguments)
+    {
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = string.IsNullOrWhiteSpace(executablePath) ? "agy" : executablePath,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WindowStyle = ProcessWindowStyle.Hidden,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8
+        };
+
+        // Invariante cero destellos: agy.exe (auto_updater.go) verifica actualizaciones cada 15 min y lanza
+        // un hijo desacoplado `agy.exe --bg-updater` sin CREATE_NO_WINDOW; cuando el padre corre oculto,
+        // Windows abre una consola/Terminal visible ~1s. Desactivarlo en subprocesos del servicio evita el flash
+        // sin afectar las sesiones interactivas del usuario.
+        startInfo.Environment[DisableAutoUpdateEnvVar] = "true";
+
+        foreach (var arg in arguments)
+        {
+            startInfo.ArgumentList.Add(arg);
+        }
+
+        return startInfo;
     }
 
     // Argumentos CLI y timeout -> ejecuta subproceso sin shell leyendo pipes en paralelo -> AgyCliResult finito
@@ -138,22 +169,7 @@ public sealed class ProcessAgyCliRunner : IAgyCliRunner
     {
         var sw = Stopwatch.StartNew();
         using var process = new Process();
-        process.StartInfo = new ProcessStartInfo
-        {
-            FileName = _executablePath,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WindowStyle = ProcessWindowStyle.Hidden,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8
-        };
-
-        foreach (var arg in arguments)
-        {
-            process.StartInfo.ArgumentList.Add(arg);
-        }
+        process.StartInfo = CreateStartInfo(_executablePath, arguments);
 
         try
         {

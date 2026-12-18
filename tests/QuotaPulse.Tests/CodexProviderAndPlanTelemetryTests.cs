@@ -448,4 +448,18 @@ public sealed class CodexProviderAndPlanTelemetryTests
             Directory.Delete(root, recursive: true);
         }
     }
+
+    [Fact]
+    public void ProcessAgyCliRunner_DisablesAutoUpdaterAndHidesWindow_ToPreventBgUpdaterConsoleFlash()
+    {
+        var startInfo = ProcessAgyCliRunner.CreateStartInfo("agy", ["usage", "--json"]);
+
+        Assert.Equal("agy", startInfo.FileName);
+        Assert.False(startInfo.UseShellExecute);
+        Assert.True(startInfo.CreateNoWindow);
+        Assert.Equal(System.Diagnostics.ProcessWindowStyle.Hidden, startInfo.WindowStyle);
+        Assert.True(startInfo.Environment.TryGetValue(ProcessAgyCliRunner.DisableAutoUpdateEnvVar, out var disableVal));
+        Assert.Equal("true", disableVal);
+        Assert.Equal(["usage", "--json"], startInfo.ArgumentList);
+    }
 }

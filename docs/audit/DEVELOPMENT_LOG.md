@@ -4,6 +4,13 @@
 
 ---
 
+## 2026-12-17 · `GOB-20261217-02` — Fix Cero Destellos de Consola (`agy.exe --bg-updater` / `AGY_CLI_DISABLE_AUTO_UPDATE=true`) e Invariante Documentada
+
+- **Agente / Pool / Modelo:** `Local AGY (Pool B)` · `Gemini 4 Neon (High)`.
+- **Diagnóstico Empírico (`EnumWindows` + `~/.gemini/antigravity-cli/log/cli-*.log`):** Tras corregir el wrapper `codex.js` el `15/12`, las ventanas visibles de Terminal (~1 s cada 15 min) continuaron al dispararse `agy.exe` `auto_updater.go:372` (`Spawned background update process`) en cada ciclo de `PulseSchedulerHost.MaxSleepSlice` (`15 min`, coincidiendo con el cooldown de `last_check.timestamp`). Como `agy.exe` corría bajo `CreateNoWindow = true` (sin consola), su hijo desacoplado `agy.exe --bg-updater` abría una ventana visible `CASCADIA_HOSTING_WINDOW_CLASS` (`Title=...\agy.exe`). La prueba controlada confirmó `newVisibleWindows = 3` sin la variable y `newVisibleWindows = 0` (`auto_updater.go:285`: *"Auto-update disabled via environment variable AGY_CLI_DISABLE_AUTO_UPDATE"*) al inyectar `AGY_CLI_DISABLE_AUTO_UPDATE=true`.
+- **Alcance Ejecutado:** Extracción de `ProcessAgyCliRunner.CreateStartInfo` en `src/QuotaPulse.Core/Cli/AgyCliRunner.cs` inyectando `AGY_CLI_DISABLE_AUTO_UPDATE=true`, prueba de regresión en `tests/QuotaPulse.Tests/CodexProviderAndPlanTelemetryTests.cs`, documentación permanente de la **Invariante Cero Destellos de Consola** (cubriendo tanto `agy --bg-updater` como `codex.js`) en `AGENTS.md` y `docs/project_docs/architecture-and-design.md`, y republicación + reinstalación de `QuotaPulse.Service.exe` + `QuotaPulse.exe`.
+- **Evidencia Verificada:** `dotnet build QuotaPulse.sln -c Release` (`0` warnings/errors), `dotnet test QuotaPulse.sln -c Release` (`56/56` PASS), prueba en vivo con `last_check.timestamp` envejecido `20 min` -> `newVisibleWindows = 0` tras `refresh` IPC contra `QuotaPulse.Service.exe`.
+
 ## 2026-12-17 · `GOB-20261217-01` — Hotfix `v2.1.1` (Calibración Real de Pulso Gemini: `gemini-4-neon-low` + Settle `12s`)
 
 - **Agente / Pool / Modelo:** `Local AGY (Pool B)` · `Gemini 4 Neon (High)` + Auditoría Independiente CLI (`GOB-20261217-V211-AUDIT`).

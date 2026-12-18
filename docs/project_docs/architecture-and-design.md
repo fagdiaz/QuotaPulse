@@ -155,3 +155,24 @@ La ventana `ControlCenterForm` se instancia únicamente cuando el usuario la abr
   - `state.json`: último snapshot de cuota, estado del disyuntor y lista acotada (`<= 50`) de `orphan_conversation_ids` pendientes de limpieza.
   - `logs\pulse-ledger.jsonl`: rotación automática al superar `1 MB` (máximo `5` archivos retenidos).
 - **Seguridad IPC:** El servidor `NamedPipeServerStream` se crea con `PipeSecurity` permitiendo lectura/escritura exclusivamente al `WindowsIdentity.GetCurrent().User` (SID del propietario) y `PipeOptions.CurrentUserOnly`, impidiendo inyección de comandos por otros usuarios locales.
+
+---
+
+## 6. Invariante Cero Destellos de Consola en Windows (Subprocesos Headless)
+
+En Windows, cuando un binario `WinExe` (`QuotaPulse.Service.exe` / `QuotaPulse.exe`) lanza un proceso hijo CLI con `UseShellExecute = false` y `CreateNoWindow = true`, ese hijo corre **sin consola adjunta**. Sin embargo, `CREATE_NO_WINDOW` **no se hereda** automáticamente por procesos nietos: si el hijo ejecuta otro binario CUI (`IMAGE_SUBSYSTEM_WINDOWS_CUI`) sin pasar `CREATE_NO_WINDOW` (`HideWindow` / `windowsHide: true`), Windows crea una ventana visible de Terminal/Consola (`CASCADIA_HOSTING_WINDOW_CLASS` / `ConsoleWindowClass`) que parpadea ~1 segundo y se cierra.
+
+### Causas Raíz Empíricamente Verificadas y Mitigaciones Obligatorias
+
+1. **`agy.exe` (`auto_updater.go` -> `agy.exe --bg-updater` cada 15 min):**
+   - **Causa:** `agy.exe` consulta `%USERPROFILE%\.gemini\antigravity-cli\last_check.timestamp` con un cooldown de 15 minutos — exactamente igual a `PulseSchedulerHost.MaxSleepSlice` (`15 min`). En cada despertar periódico del servicio, el cooldown ya expiró y `agy.exe` lanza un subproceso desacoplado `agy.exe --bg-updater` sin `CREATE_NO_WINDOW`, abriendo una ventana visible de Windows Terminal (`Title=...\agy.exe`) por ~1 segundo.
+   - **Mitigación obligatoria (`ProcessAgyCliRunner.CreateStartInfo`):** Inyectar `AGY_CLI_DISABLE_AUTO_UPDATE=true` en `ProcessStartInfo.Environment` (verificado en `auto_updater.go:285`: *"Auto-update disabled via environment variable AGY_CLI_DISABLE_AUTO_UPDATE"*), junto con `UseShellExecute = false`, `CreateNoWindow = true` y `WindowStyle = ProcessWindowStyle.Hidden`. No afecta el auto-updater cuando el usuario ejecuta `agy` manualmente en su propia terminal.
+   - **Prueba de regresión:** `ProcessAgyCliRunner_DisablesAutoUpdaterAndHidesWindow_ToPreventBgUpdaterConsoleFlash`.
+
+2. **Wrapper `npm` de Codex (`node.exe` + `codex.js` -> `codex.exe`):**
+   - **Causa:** `codex.js` invoca `child_process.spawn(binaryPath, ..., { stdio: "inherit", env })` sin `windowsHide: true`, provocando una ventana de consola visible para `codex.exe` en cada consulta.
+   - **Mitigación obligatoria (`ProcessCodexCliRunner.ResolveLaunchSpec`):** Resolver y ejecutar directamente el binario nativo `codex.exe` dentro de `@openai/codex-win32-x64` / `arm64` (layouts hoisted, anidado y vendor) con `CreateNoWindow = true` y `WindowStyle = ProcessWindowStyle.Hidden`, salteando `node.exe + codex.js`.
+   - **Prueba de regresión:** `ProcessCodexCliRunner_PrefersNativeNpmCodexExeOverNodeWrapper_ToPreventConsoleFlash`.
+
+### Regla para Futuros Cambios
+Ningún subproceso periódico del servicio puede depender de wrappers intermedios (`.cmd`, `.bat`, `.js`, lanzadores con auto-updater desacoplado) sin comprobar que **ni el hijo ni sus nietos** creen ventanas visibles en Windows.
